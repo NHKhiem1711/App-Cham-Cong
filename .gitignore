@@ -1,0 +1,60 @@
+# Dependencies
+node_modules/
+
+# Next.js & TypeScript build caches
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+coverage/
+
+# Prisma / SQLite local databases
+prisma/*.db
+prisma/*.db-journal
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Sensitive environment variables & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+client_secret*.json
+*credentials*.json
+*service-account*.json
+
+# Internal chat / AI assistant logs & personal report files
+.gemini/
+.agent/
+.agents/
+.claude/
+.cursor/
+brain/
+scratch/
+transcript*.jsonl
+docs/BAO_CAO_DU_AN.rtf
+*.rtf
+
+# Uploaded photos (keep directory marker only)
+public/uploads/*
+!public/uploads/.gitkeep
+
+# Flutter / Android local artifacts
+mobile_flutter/.dart_tool/
+mobile_flutter/.flutter-plugins
+mobile_flutter/.flutter-plugins-dependencies
+mobile_flutter/.packages
+mobile_flutter/build/
+mobile_flutter/.idea/
+mobile_flutter/android/.gradle/
+mobile_flutter/android/local.properties
+
+# Logs & OS junk
+*.log
+.DS_Store
+Thumbs.db

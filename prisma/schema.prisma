@@ -1,0 +1,114 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Branch {
+  id           Int     @id @default(autoincrement())
+  code         String  @unique
+  name         String
+  address      String?
+  latitude     Float
+  longitude    Float
+  radiusMeters Int     @default(100)
+  wifiSsid     String?
+  isActive     Boolean @default(true)
+
+  defaultUsers      User[]             @relation("DefaultBranch")
+  attendanceRecords AttendanceRecord[] @relation("ActualBranch")
+}
+
+model WorkShift {
+  id               Int    @id @default(autoincrement())
+  name             String
+  startTime        String
+  endTime          String
+  breakMinutes     Int    @default(60)
+  graceLateMinutes Int    @default(10)
+  standardHours    Float  @default(8.0)
+
+  defaultUsers User[] @relation("DefaultShift")
+}
+
+model User {
+  id              Int     @id @default(autoincrement())
+  empCode         String  @unique
+  fullName        String
+  email           String? @unique
+  googleId        String? @unique
+  passwordHash    String?
+  role            String  @default("EMPLOYEE")
+  department      String
+  position        String?
+  phone           String?
+  address         String?
+  dateOfBirth     String?
+  joinDate        String?
+  avatarUrl       String?
+  defaultBranchId Int
+  defaultShiftId  Int
+  canUseApp       Boolean @default(true)
+  dailyWage       Int     @default(380000)
+  isActive        Boolean @default(true)
+
+  defaultBranch     Branch               @relation("DefaultBranch", fields: [defaultBranchId], references: [id])
+  defaultShift      WorkShift            @relation("DefaultShift", fields: [defaultShiftId], references: [id])
+  attendanceRecords AttendanceRecord[]   @relation("UserAttendance")
+  recordedRecords   AttendanceRecord[]   @relation("RecordedBy")
+  auditLogs         AttendanceAuditLog[] @relation("AuditActor")
+}
+
+model AttendanceRecord {
+  id             Int      @id @default(autoincrement())
+  userId         Int
+  workDate       String
+  actualBranchId Int
+  checkInTime    String?
+  checkOutTime   String?
+  statusCode     String
+  otHours        Float    @default(0)
+  lateMinutes    Int      @default(0)
+  source         String
+  recordedById   Int
+  gpsLat         Float?
+  gpsLng         Float?
+  photoUrl       String?
+  note           String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user         User                 @relation("UserAttendance", fields: [userId], references: [id])
+  actualBranch Branch               @relation("ActualBranch", fields: [actualBranchId], references: [id])
+  recordedBy   User                 @relation("RecordedBy", fields: [recordedById], references: [id])
+  auditLogs    AttendanceAuditLog[]
+
+  @@unique([userId, workDate])
+}
+
+model AttendanceAuditLog {
+  id        Int      @id @default(autoincrement())
+  recordId  Int?
+  action    String
+  oldData   String?
+  newData   String?
+  actorId   Int
+  createdAt DateTime @default(now())
+
+  record AttendanceRecord? @relation(fields: [recordId], references: [id], onDelete: SetNull)
+  actor  User              @relation("AuditActor", fields: [actorId], references: [id])
+}
+
+model OtpCode {
+  id        Int       @id @default(autoincrement())
+  phone     String
+  code      String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([phone, code])
+}

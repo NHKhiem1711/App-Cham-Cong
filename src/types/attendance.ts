@@ -1,0 +1,176 @@
+export interface BranchDTO {
+  id: number;
+  code: string;
+  name: string;
+  address: string | null;
+  latitude: number;
+  longitude: number;
+  radiusMeters: number;
+  wifiSsid: string | null;
+  isActive: boolean;
+}
+
+export interface WorkShiftDTO {
+  id: number;
+  name: string;
+  startTime: string;
+  endTime: string;
+  breakMinutes: number;
+  graceLateMinutes: number;
+  standardHours: number;
+}
+
+export interface UserDTO {
+  id: number;
+  empCode: string;
+  fullName: string;
+  email: string | null;
+  role: "ADMIN" | "EMPLOYEE";
+  department: string;
+  position?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  dateOfBirth?: string | null;
+  joinDate?: string | null;
+  avatarUrl?: string | null;
+  defaultBranchId: number;
+  defaultShiftId: number;
+  canUseApp: boolean;
+  dailyWage: number;
+  isActive: boolean;
+  defaultBranch?: BranchDTO;
+  defaultShift?: WorkShiftDTO;
+}
+
+export interface ProfileResponseDTO {
+  user: UserDTO;
+  monthlySummary: {
+    month: string;
+    workDays: number;
+    paidLeaveDays: number;
+    unpaidLeaveDays: number;
+    lateDays: number;
+    totalOtHours: number;
+    payableDays: number;
+    estimatedSalary: number;
+  };
+}
+
+export interface AttendanceRecordDTO {
+  id: number;
+  userId: number;
+  workDate: string;
+  actualBranchId: number;
+  checkInTime: string | null;
+  checkOutTime: string | null;
+  statusCode: "X" | "X/2" | "P" | "KL" | "T";
+  otHours: number;
+  lateMinutes: number;
+  source: "APP" | "ADMIN_MANUAL";
+  recordedById: number;
+  gpsLat: number | null;
+  gpsLng: number | null;
+  photoUrl: string | null;
+  note: string | null;
+  actualBranch?: BranchDTO;
+  recordedBy?: {
+    id: number;
+    empCode: string;
+    fullName: string;
+    role: string;
+  };
+}
+
+export interface DailyAttendanceResponse {
+  date: string;
+  kpi: {
+    total: number;
+    appCount: number;
+    adminCount: number;
+    unmarkedCount: number;
+  };
+  items: {
+    user: UserDTO;
+    record: AttendanceRecordDTO | null;
+  }[];
+}
+
+export interface MonthlyDayCell {
+  statusCode: "X" | "X/2" | "P" | "KL" | "T";
+  otHours: number;
+  lateMinutes?: number;
+  source: string;
+  actualBranchId: number;
+  actualBranchName: string;
+  checkInTime: string | null;
+  checkOutTime: string | null;
+  note: string | null;
+  workedHours?: number | null;
+  effectiveWorkDays?: number;
+  insufficientHours?: boolean;
+}
+
+export interface MonthlyRowDTO {
+  userId: number;
+  empCode: string;
+  fullName: string;
+  department: string;
+  branchId: number;
+  branchName: string;
+  dailyWage: number;
+  canUseApp: boolean;
+  avatarUrl?: string | null;
+  shiftName?: string;
+  shiftStartTime?: string;
+  shiftEndTime?: string;
+  graceLateMinutes?: number;
+  days: Record<string, MonthlyDayCell | null>;
+  workDays: number;
+  paidLeaveDays: number;
+  unpaidLeaveDays: number;
+  lateDays: number;
+  insufficientHoursDays?: number;
+  totalOtHours: number;
+  payableDays: number;
+  estimatedSalary: number;
+}
+
+export interface MonthlyReportDTO {
+  month: string;
+  daysInMonth: number;
+  rows: MonthlyRowDTO[];
+  totals: {
+    workDays: number;
+    paidLeaveDays: number;
+    unpaidLeaveDays: number;
+    lateDays: number;
+    totalOtHours: number;
+    payableDays: number;
+    estimatedSalary: number;
+  };
+}
+
+export interface AuditLogDTO {
+  id: number;
+  recordId: number | null;
+  action: "CREATE" | "UPDATE" | "BULK_CREATE" | "DELETE";
+  workDate: string;
+  source: string;
+  branchId: number | null;
+  targetUser: {
+    id: number;
+    empCode: string;
+    fullName: string;
+    department: string;
+  } | null;
+  targetBranch: BranchDTO | null;
+  actor: {
+    id: number;
+    empCode: string;
+    fullName: string;
+    role: string;
+  };
+  oldData: Record<string, unknown> | null;
+  newData: Record<string, unknown> | null;
+  createdAt: string;
+}
