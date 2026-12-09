@@ -3,6 +3,7 @@ node_modules/
 
 # Next.js & TypeScript build caches
 .next/
+.vercel/
 out/
 *.tsbuildinfo
 next-env.d.ts
@@ -59,3 +60,5 @@ mobile_flutter/android/local.properties
 *.log
 .DS_Store
 Thumbs.db
+.vercel
+.env*

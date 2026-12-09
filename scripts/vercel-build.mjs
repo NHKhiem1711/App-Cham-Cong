@@ -4,19 +4,35 @@ import { execSync } from "node:child_process";
 
 const root = process.cwd();
 const schemaPath = path.join(root, "prisma", "schema.prisma");
-const dbUrl = process.env.DATABASE_URL || "";
+const rawDbUrl = process.env.DATABASE_URL || "";
+const cleanDbUrl = rawDbUrl.trim().replace(/^DATABASE_URL=/, "").replace(/^["']|["']$/g, "");
+const rawDirectUrl = process.env.DIRECT_URL || "";
+const cleanDirectUrl = rawDirectUrl.trim().replace(/^DIRECT_URL=/, "").replace(/^["']|["']$/g, "");
+
 const isPostgres =
-  dbUrl.startsWith("postgres://") || dbUrl.startsWith("postgresql://");
+  process.env.VERCEL === "1" ||
+  cleanDbUrl.startsWith("postgres://") ||
+  cleanDbUrl.startsWith("postgresql://");
+
+console.log(
+  `[vercel-build] VERCEL=${process.env.VERCEL || "0"} | dbUrlLen=${rawDbUrl.length} | startsWithQuote=${/^["']/.test(rawDbUrl.trim())} | startsWithKey=${/^DATABASE_URL=/i.test(rawDbUrl.trim())} | isPostgres=${isPostgres} | hasDirectUrl=${cleanDirectUrl.length > 0}`
+);
+
+const buildEnv = {
+  ...process.env,
+  ...(cleanDbUrl ? { DATABASE_URL: cleanDbUrl } : {}),
+  ...(cleanDirectUrl ? { DIRECT_URL: cleanDirectUrl } : {}),
+};
 
 function run(cmd) {
   console.log(`[vercel-build] Running: ${cmd}`);
-  execSync(cmd, { stdio: "inherit", env: process.env });
+  execSync(cmd, { stdio: "inherit", env: buildEnv });
 }
 
 if (isPostgres) {
-  console.log("[vercel-build] Detected PostgreSQL DATABASE_URL -> switching Prisma datasource to postgresql");
+  console.log("[vercel-build] Detected PostgreSQL/Vercel environment -> switching Prisma datasource to postgresql");
   let schema = fs.readFileSync(schemaPath, "utf8");
-  const directUrlLine = process.env.DIRECT_URL
+  const directUrlLine = cleanDirectUrl
     ? '  directUrl = env("DIRECT_URL")\n'
     : "";
 

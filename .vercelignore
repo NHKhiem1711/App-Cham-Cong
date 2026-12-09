@@ -1,0 +1,8 @@
+mobile_flutter
+docs
+tests
+prisma/*.db
+prisma/*.db-journal
+*.xlsx
+.env
+.env.*
