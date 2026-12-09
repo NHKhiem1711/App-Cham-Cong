@@ -1,7 +1,7 @@
 {
-  "name": "Nông Thịnh Attendance",
-  "short_name": "Nông Thịnh",
-  "description": "Hệ thống chấm công đa chi nhánh — Đất Lành Nông Thịnh",
+  "name": "Chấm Công Nông Thịnh",
+  "short_name": "Chấm Công",
+  "description": "Hệ thống chấm công đa chi nhánh (Web & Mobile PWA cho iOS / Android)",
   "start_url": "/login",
   "scope": "/",
   "display": "standalone",
@@ -10,10 +10,21 @@
   "theme_color": "#166534",
   "icons": [
     {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
       "src": "/icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/svg+xml"
     }
   ]
 }

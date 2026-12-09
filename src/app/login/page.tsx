@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   Info,
 } from "lucide-react";
+import { InstallAppCard } from "@/components/InstallAppCard";
 
 interface PublicBranch {
   id: number;
@@ -554,11 +555,13 @@ export default function LoginPage() {
                 disabled={loading}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-800 py-3 text-sm font-bold text-white shadow-md shadow-brand-900/20 transition hover:bg-brand-900 disabled:opacity-60"
               >
-                {loading ? "Đang tạo tài khoản..." : "Hoàn tất đăng ký & Vào App"}
+                {loading ? "Đang gửi đăng ký..." : "Gửi đăng ký chờ HR duyệt"}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
           )}
+
+          <InstallAppCard />
         </div>
       </div>
 

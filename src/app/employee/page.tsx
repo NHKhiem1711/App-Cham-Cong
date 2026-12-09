@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import type { AttendanceRecordDTO, BranchDTO, UserDTO } from "@/types/attendance";
+import { InstallAppCard } from "@/components/InstallAppCard";
 
 function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6_371_000;
@@ -56,6 +57,7 @@ export default function EmployeeCheckInPage() {
 
   const [gps, setGps] = useState<{ lat: number; lng: number } | null>(null);
   const [gpsStatus, setGpsStatus] = useState<string>("Đang định vị GPS...");
+  const [fetchingGps, setFetchingGps] = useState(false);
   const [note, setNote] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -120,21 +122,48 @@ export default function EmployeeCheckInPage() {
 
   const requestGps = useCallback(() => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGpsStatus("Trình duyệt chưa hỗ trợ GPS");
+      setGpsStatus("Trình duyệt chưa hỗ trợ GPS — hãy mở bằng Safari hoặc Chrome.");
       return;
     }
-    setGpsStatus("Đang lấy tọa độ GPS...");
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setGps({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+    setFetchingGps(true);
+    setGpsStatus("Đang định vị GPS...");
+
+    const onSuccess = (pos: GeolocationPosition) => {
+      setGps({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+      setGpsStatus(
+        `${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`
+      );
+      setFetchingGps(false);
+    };
+
+    const onFinalError = (err: GeolocationPositionError) => {
+      setFetchingGps(false);
+      if (err.code === err.PERMISSION_DENIED) {
         setGpsStatus(
-          `${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`
+          "Chưa cấp quyền Vị trí: vào Cài đặt iPhone → Quyền riêng tư → Dịch vụ định vị → Safari → Khi dùng ứng dụng."
         );
+      } else if (err.code === err.TIMEOUT) {
+        setGpsStatus("Định vị hơi chậm — hãy bấm lại nút 'Định vị' hoặc bước ra chỗ thoáng.");
+      } else {
+        setGpsStatus("Không lấy được GPS — hãy bật Vị trí (Location Services) rồi bấm 'Định vị'.");
+      }
+    };
+
+    // Two-stage geolocation: high accuracy first, then graceful Wi-Fi/cell fallback for indoor iOS Safari
+    navigator.geolocation.getCurrentPosition(
+      onSuccess,
+      (firstErr) => {
+        if (firstErr.code === firstErr.PERMISSION_DENIED) {
+          onFinalError(firstErr);
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(onSuccess, onFinalError, {
+          enableHighAccuracy: false,
+          timeout: 15000,
+          maximumAge: 30000,
+        });
       },
-      () => {
-        setGpsStatus("Chưa cấp quyền GPS (hãy bật Vị trí hoặc dùng nút mô phỏng)");
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 }
     );
   }, []);
 
@@ -351,11 +380,23 @@ export default function EmployeeCheckInPage() {
       </div>
 
       {/* Overlapping Floating White GPS / Wi-Fi Verification Card */}
-      <div className="px-4">
-        <div className="-mt-9 flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-3.5 py-3 shadow-md">
+      <div className="px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={requestGps}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") requestGps();
+          }}
+          className="-mt-9 flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-3.5 py-3 shadow-md active:scale-[0.99]"
+        >
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-brand-800">
-              <Navigation className="h-5 w-5" />
+              {fetchingGps ? (
+                <RefreshCw className="h-5 w-5 animate-spin" />
+              ) : (
+                <Navigation className="h-5 w-5" />
+              )}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
@@ -370,7 +411,7 @@ export default function EmployeeCheckInPage() {
                     : "Xác thực vị trí GPS"}
                 </span>
               </div>
-              <div className="truncate text-[11px] text-slate-500">
+              <div className="text-[11px] leading-snug text-slate-500">
                 {distanceMeters !== null && activeBranch
                   ? `${
                       withinRadius ? "Hợp lệ" : "Ngoài vùng"
@@ -382,19 +423,29 @@ export default function EmployeeCheckInPage() {
 
           <button
             type="button"
-            onClick={requestGps}
+            onClick={(e) => {
+              e.stopPropagation();
+              requestGps();
+            }}
             className={`shrink-0 rounded-xl px-2.5 py-1.5 text-xs font-bold transition ${
               isVerifiedLocation
                 ? "bg-emerald-100 text-brand-800"
                 : "bg-amber-100 text-amber-800"
             }`}
           >
-            {withinRadius
-              ? "GPS OK"
-              : isDriver && photoFile
-              ? "Có ảnh"
-              : "Định vị"}
+            {fetchingGps
+              ? "Đang tìm..."
+              : withinRadius
+                ? "GPS OK"
+                : isDriver && photoFile
+                  ? "Có ảnh"
+                  : "Định vị"}
           </button>
+        </div>
+
+        {/* iOS Safari / Zalo WebView guide when needed */}
+        <div className="mt-3">
+          <InstallAppCard compact />
         </div>
 
         {/* Feedback Alert */}

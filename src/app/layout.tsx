@@ -7,12 +7,15 @@ export const metadata: Metadata = {
     "Ứng dụng chấm công 2 phân hệ cho Đất Lành Nông Thịnh (App Nhân viên & Quản trị Admin)",
   manifest: "/manifest.json",
   icons: {
-    icon: "/icon.svg",
-    apple: "/icon.svg",
+    icon: [
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
   appleWebApp: {
     capable: true,
-    title: "Nông Thịnh",
+    title: "Chấm Công",
     statusBarStyle: "black-translucent",
   },
 };
