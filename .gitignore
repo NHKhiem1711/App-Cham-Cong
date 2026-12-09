@@ -39,6 +39,7 @@ scratch/
 transcript*.jsonl
 docs/BAO_CAO_DU_AN.rtf
 *.rtf
+*.xlsx
 
 # Uploaded photos (keep directory marker only)
 public/uploads/*

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, Search, Save, X, Users, RefreshCw } from "lucide-react";
+import { Plus, Search, Save, X, Users, RefreshCw, Smartphone, CheckCircle2, XCircle, Unlock } from "lucide-react";
 import type { BranchDTO, UserDTO, WorkShiftDTO } from "@/types/attendance";
 import { formatVnd } from "@/components/StatusBadge";
 
@@ -17,6 +17,7 @@ export default function AdminUsersPage() {
   const [branchId, setBranchId] = useState("");
   const [department, setDepartment] = useState("");
   const [canUseAppFilter, setCanUseAppFilter] = useState("");
+  const [approvalFilter, setApprovalFilter] = useState("");
 
   const [userModal, setUserModal] = useState<
     (Partial<UserDTO> & { password?: string }) | null
@@ -39,13 +40,14 @@ export default function AdminUsersPage() {
       if (branchId) qs.set("branchId", branchId);
       if (department) qs.set("department", department);
       if (canUseAppFilter) qs.set("canUseApp", canUseAppFilter);
+      if (approvalFilter) qs.set("approvalStatus", approvalFilter);
 
       const res = await fetch(`/api/users?${qs.toString()}`, { cache: "no-store" });
       if (res.ok) setUsers(await res.json());
     } finally {
       setLoading(false);
     }
-  }, [search, branchId, department, canUseAppFilter]);
+  }, [search, branchId, department, canUseAppFilter, approvalFilter]);
 
   useEffect(() => {
     const timer = setTimeout(loadUsers, 200);
@@ -74,6 +76,7 @@ export default function AdminUsersPage() {
         defaultShiftId: Number(userModal.defaultShiftId),
         canUseApp: Boolean(userModal.canUseApp),
         dailyWage: Number(userModal.dailyWage ?? 380000),
+        insuranceSalary: Number(userModal.insuranceSalary ?? 0),
         isActive: userModal.isActive ?? true,
       }),
     });
@@ -98,6 +101,35 @@ export default function AdminUsersPage() {
       loadUsers();
     }
   }
+
+  async function handleApproveDecision(u: UserDTO, decision: "APPROVE" | "REJECT") {
+    const res = await fetch(`/api/users/${u.id}/approve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decision, canUseApp: true }),
+    });
+    if (res.ok) {
+      setMessage(
+        decision === "APPROVE"
+          ? `Đã duyệt và kích hoạt tài khoản ${u.fullName} (${u.empCode}).`
+          : `Đã từ chối yêu cầu đăng ký của ${u.fullName}.`
+      );
+      loadUsers();
+    }
+  }
+
+  async function handleUnbindDevice(u: UserDTO) {
+    if (!confirm(`Gỡ khóa thiết bị đang gắn cho ${u.fullName} (${u.empCode}) để nhân viên đăng nhập trên máy mới?`)) {
+      return;
+    }
+    const res = await fetch(`/api/users/${u.id}/device`, { method: "DELETE" });
+    if (res.ok) {
+      setMessage(`Đã gỡ khóa thiết bị của ${u.fullName} (${u.empCode}).`);
+      loadUsers();
+    }
+  }
+
+  const pendingCount = users.filter((u) => u.approvalStatus === "PENDING").length;
 
   return (
     <div className="space-y-6">
@@ -137,6 +169,7 @@ export default function AdminUsersPage() {
                 defaultShiftId: shifts[0]?.id ?? 1,
                 canUseApp: false,
                 dailyWage: 380000,
+                insuranceSalary: 0,
                 isActive: true,
               })
             }
@@ -150,6 +183,21 @@ export default function AdminUsersPage() {
       {message && (
         <div className="rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-900">
           {message}
+        </div>
+      )}
+
+      {pendingCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span>
+            Có <strong>{pendingCount}</strong> tài khoản tự đăng ký đang <strong>chờ HR duyệt</strong> trước khi được chấm công.
+          </span>
+          <button
+            type="button"
+            onClick={() => setApprovalFilter(approvalFilter === "PENDING" ? "" : "PENDING")}
+            className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700"
+          >
+            {approvalFilter === "PENDING" ? "Hiện tất cả" : "Lọc tài khoản chờ duyệt"}
+          </button>
         </div>
       )}
 
@@ -214,6 +262,20 @@ export default function AdminUsersPage() {
             <option value="false">Admin chấm hộ</option>
           </select>
         </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-slate-600">Trạng thái duyệt</label>
+          <select
+            value={approvalFilter}
+            onChange={(e) => setApprovalFilter(e.target.value)}
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-brand-700 focus:outline-none"
+          >
+            <option value="">Tất cả</option>
+            <option value="PENDING">Chờ duyệt</option>
+            <option value="APPROVED">Đã duyệt</option>
+            <option value="REJECTED">Từ chối</option>
+          </select>
+        </div>
       </div>
 
       {/* Users Table */}
@@ -227,6 +289,7 @@ export default function AdminUsersPage() {
                 <th className="px-4 py-3">Bộ phận & Chức vụ</th>
                 <th className="px-4 py-3">Chi nhánh / Ca mặc định</th>
                 <th className="px-4 py-3">Dùng App</th>
+                <th className="px-4 py-3">Thiết bị gắn</th>
                 <th className="px-4 py-3 text-right">Đơn giá ngày</th>
                 <th className="px-4 py-3 text-right">Thao tác</th>
               </tr>
@@ -234,21 +297,33 @@ export default function AdminUsersPage() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
+                  <td colSpan={8} className="px-4 py-10 text-center text-slate-400">
                     Đang tải danh sách nhân sự...
                   </td>
                 </tr>
               ) : !users.length ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
+                  <td colSpan={8} className="px-4 py-10 text-center text-slate-400">
                     Không tìm thấy nhân sự nào khớp điều kiện lọc.
                   </td>
                 </tr>
               ) : (
                 users.map((u) => (
-                  <tr key={u.id} className="hover:bg-slate-50">
+                  <tr key={u.id} className={`hover:bg-slate-50 ${u.approvalStatus === "PENDING" ? "bg-amber-50/40" : ""}`}>
                     <td className="px-4 py-3">
-                      <div className="font-semibold text-slate-900">{u.fullName}</div>
+                      <div className="flex items-center gap-1.5 font-semibold text-slate-900">
+                        <span>{u.fullName}</span>
+                        {u.approvalStatus === "PENDING" && (
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                            Chờ duyệt
+                          </span>
+                        )}
+                        {u.approvalStatus === "REJECTED" && (
+                          <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
+                            Từ chối
+                          </span>
+                        )}
+                      </div>
                       <div className="font-mono text-xs text-slate-500">{u.empCode}</div>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600">
@@ -278,17 +353,66 @@ export default function AdminUsersPage() {
                         {u.canUseApp ? "Có dùng App" : "Admin chấm hộ"}
                       </button>
                     </td>
+                    <td className="px-4 py-3">
+                      {u.boundDeviceId ? (
+                        <div className="space-y-1">
+                          <div className="inline-flex items-center gap-1 text-xs font-medium text-slate-700">
+                            <Smartphone className="h-3.5 w-3.5 text-brand-700" />
+                            {u.boundDeviceName || "Đã gắn máy"}
+                          </div>
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => handleUnbindDevice(u)}
+                              className="inline-flex items-center gap-1 rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                            >
+                              <Unlock className="h-3 w-3" />
+                              Gỡ khóa
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400">Chưa gắn</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-right font-semibold text-slate-800">
-                      {formatVnd(u.dailyWage)}
+                      <div>{formatVnd(u.dailyWage)}</div>
+                      {(u.insuranceSalary ?? 0) > 0 && (
+                        <div className="text-[11px] font-normal text-slate-400">
+                          BHXH: {formatVnd(u.insuranceSalary ?? 0)}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setUserModal({ ...u, password: "" })}
-                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-brand-700 hover:text-brand-800"
-                      >
-                        Sửa
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        {u.approvalStatus === "PENDING" && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleApproveDecision(u, "APPROVE")}
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Duyệt
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleApproveDecision(u, "REJECT")}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                              Từ chối
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setUserModal({ ...u, password: "" })}
+                          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-brand-700 hover:text-brand-800"
+                        >
+                          Sửa
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -398,6 +522,22 @@ export default function AdminUsersPage() {
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">
+                Mức lương đóng BHXH (VNĐ — khấu trừ 10.5%, để 0 nếu chưa đóng)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={100000}
+                value={userModal.insuranceSalary ?? 0}
+                onChange={(e) =>
+                  setUserModal({ ...userModal, insuranceSalary: Number(e.target.value) })
+                }
+                placeholder="VD: 5500000"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>

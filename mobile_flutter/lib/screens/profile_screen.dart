@@ -267,6 +267,65 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
           const SizedBox(height: 16),
 
+          // Company Payroll Breakdown Card (matching BCC VÀ LƯƠNG THÁNG 11)
+          Card(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Phiếu tạm tính lương tháng ${summary.month}',
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
+                  const Divider(height: 20),
+                  _infoRow('Tiền ngày công (${summary.payableDays} ngày)', _formatVnd(summary.basePay)),
+                  if (summary.holidayPay > 0)
+                    _infoRow('Làm ngày lễ X2 (${summary.holidayWorkDays} ngày)', '+${_formatVnd(summary.holidayPay)}'),
+                  _infoRow('Tăng ca (${summary.totalOtHours}h × 60k)', '+${_formatVnd(summary.otPay)}'),
+                  if (summary.mondayBonus > 0)
+                    _infoRow('Thưởng đi làm Thứ 2 (+50k/ng)', '+${_formatVnd(summary.mondayBonus)}'),
+                  if (summary.totalAllowances > summary.mondayBonus)
+                    _infoRow(
+                      'Phụ cấp khác',
+                      '+${_formatVnd(summary.totalAllowances - summary.mondayBonus)}',
+                    ),
+                  if (summary.mondayAbsencePenalty > 0)
+                    _infoRow('Phạt nghỉ Thứ 2 (-100k/ng)', '-${_formatVnd(summary.mondayAbsencePenalty)}'),
+                  if (summary.excessAbsencePenalty > 0)
+                    _infoRow('Phạt nghỉ >2 ngày (-60k/ng)', '-${_formatVnd(summary.excessAbsencePenalty)}'),
+                  if (summary.insuranceDeduction > 0)
+                    _infoRow('Khấu trừ BHXH (10.5%)', '-${_formatVnd(summary.insuranceDeduction)}'),
+                  if (summary.salaryAdvance > 0)
+                    _infoRow('Lương tạm ứng', '-${_formatVnd(summary.salaryAdvance)}'),
+                  if (summary.debtDeduction > 0)
+                    _infoRow('Trừ nợ công ty', '-${_formatVnd(summary.debtDeduction)}'),
+                  const Divider(height: 18),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Thực lãnh tạm tính',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      ),
+                      Text(
+                        _formatVnd(summary.netSalary),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                          color: brandGreen,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 14),
+
           // Work Info Card
           Card(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -439,6 +498,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
     );
+  }
+
+  String _formatVnd(int value) {
+    final neg = value < 0;
+    final digits = value.abs().toString();
+    final buf = StringBuffer();
+    for (int i = 0; i < digits.length; i++) {
+      final revIdx = digits.length - i;
+      buf.write(digits[i]);
+      if (revIdx > 1 && revIdx % 3 == 1) buf.write('.');
+    }
+    return '${neg ? "-" : ""}$buf ₫';
   }
 
   Widget _infoRow(String label, String value) {

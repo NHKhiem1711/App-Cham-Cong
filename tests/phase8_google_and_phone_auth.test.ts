@@ -78,7 +78,7 @@ describe("Phase 8: Phone Login, Phone OTP Registration & Google OAuth", () => {
       );
       expect(badReg.status).toBe(400);
 
-      // Valid OTP succeeds, sets cookie + returns accessToken, generates empCode
+      // Valid OTP creates PENDING account awaiting HR approval (no immediate token/cookie)
       const okReg = await registerPhonePost(
         new NextRequest("http://localhost:3000/api/auth/register-phone", {
           method: "POST",
@@ -93,15 +93,31 @@ describe("Phase 8: Phone Login, Phone OTP Registration & Google OAuth", () => {
       );
       expect(okReg.status).toBe(201);
       const regData = await okReg.json();
+      expect(regData.pendingApproval).toBe(true);
       expect(regData.user.fullName).toBe("Nguyễn Đăng Ký");
       expect(regData.user.phone).toBe("0912345678");
       expect(regData.user.role).toBe("EMPLOYEE");
-      expect(regData.user.canUseApp).toBe(true);
+      expect(regData.user.approvalStatus).toBe("PENDING");
+      expect(regData.user.isActive).toBe(false);
       expect(regData.user.empCode).toMatch(/^NV-\d{3}$/);
-      expect(typeof regData.accessToken).toBe("string");
-      expect(okReg.headers.get("set-cookie") ?? "").toContain("HttpOnly");
+      expect(regData.accessToken).toBeUndefined();
 
-      // Newly registered user can log in immediately with phone + password
+      // Login before Admin approval must be blocked with 403
+      const loginPending = await loginPost(
+        new NextRequest("http://localhost:3000/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ identifier: "0912345678", password: "password123" }),
+        })
+      );
+      expect(loginPending.status).toBe(403);
+
+      // After Admin approves, user can log in immediately
+      await prisma.user.update({
+        where: { id: regData.user.id },
+        data: { approvalStatus: "APPROVED", isActive: true, canUseApp: true },
+      });
+
       const loginAgain = await loginPost(
         new NextRequest("http://localhost:3000/api/auth/login", {
           method: "POST",

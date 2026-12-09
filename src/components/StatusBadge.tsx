@@ -8,6 +8,8 @@ const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }>
   "X/2": { bg: "bg-sky-100 border-sky-200", text: "text-sky-800", label: "X/2 · Nửa công" },
   P: { bg: "bg-violet-100 border-violet-200", text: "text-violet-800", label: "P · Nghỉ phép" },
   KL: { bg: "bg-rose-100 border-rose-200", text: "text-rose-800", label: "KL · Không lương" },
+  L2: { bg: "bg-yellow-100 border-yellow-300", text: "text-yellow-900", label: "L2 · Làm lễ (X2)" },
+  "L2/2": { bg: "bg-yellow-50 border-yellow-200", text: "text-yellow-800", label: "L2/2 · Lễ 1/2 (X2)" },
 };
 
 export function StatusBadge({

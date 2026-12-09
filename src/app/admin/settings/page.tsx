@@ -44,6 +44,7 @@ export default function AdminSettingsPage() {
         longitude: Number(branchModal.longitude),
         radiusMeters: Number(branchModal.radiusMeters ?? 100),
         wifiSsid: branchModal.wifiSsid || null,
+        allowedIps: branchModal.allowedIps || null,
         isActive: branchModal.isActive ?? true,
       }),
     });
@@ -140,6 +141,7 @@ export default function AdminSettingsPage() {
                   longitude: 106.77,
                   radiusMeters: 150,
                   wifiSsid: "",
+                  allowedIps: "",
                   isActive: true,
                 })
               }
@@ -180,6 +182,12 @@ export default function AdminSettingsPage() {
                   </div>
                   <div>
                     Wi-Fi SSID: <span className="font-mono">{b.wifiSsid || "—"}</span>
+                  </div>
+                  <div>
+                    IP mạng VP cho phép:{" "}
+                    <span className="font-mono font-semibold text-brand-800">
+                      {b.allowedIps || "Chỉ dùng GPS"}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -335,12 +343,26 @@ export default function AdminSettingsPage() {
               </div>
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-600">Wi-Fi SSID (tùy chọn)</label>
+              <label className="text-xs font-semibold text-slate-600">Wi-Fi SSID (hiển thị tham khảo)</label>
               <input
                 value={branchModal.wifiSsid ?? ""}
                 onChange={(e) => setBranchModal({ ...branchModal, wifiSsid: e.target.value })}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">
+                IP mạng văn phòng cho phép chấm công (phân tách dấu phẩy)
+              </label>
+              <input
+                value={branchModal.allowedIps ?? ""}
+                onChange={(e) => setBranchModal({ ...branchModal, allowedIps: e.target.value })}
+                placeholder="VD: 113.161.88.10, 192.168.1.25"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+              />
+              <p className="mt-1 text-[11px] text-slate-400">
+                Server kiểm tra IP thực tế của thiết bị thay vì cho nhân viên gõ tay tên Wi-Fi.
+              </p>
             </div>
             <div className="flex justify-end gap-2 pt-3">
               <button

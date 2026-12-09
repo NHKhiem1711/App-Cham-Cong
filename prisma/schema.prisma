@@ -16,6 +16,7 @@ model Branch {
   longitude    Float
   radiusMeters Int     @default(100)
   wifiSsid     String?
+  allowedIps   String?
   isActive     Boolean @default(true)
 
   defaultUsers      User[]             @relation("DefaultBranch")
@@ -35,13 +36,13 @@ model WorkShift {
 }
 
 model User {
-  id              Int     @id @default(autoincrement())
-  empCode         String  @unique
+  id              Int       @id @default(autoincrement())
+  empCode         String    @unique
   fullName        String
-  email           String? @unique
-  googleId        String? @unique
+  email           String?   @unique
+  googleId        String?   @unique
   passwordHash    String?
-  role            String  @default("EMPLOYEE")
+  role            String    @default("EMPLOYEE")
   department      String
   position        String?
   phone           String?
@@ -51,15 +52,22 @@ model User {
   avatarUrl       String?
   defaultBranchId Int
   defaultShiftId  Int
-  canUseApp       Boolean @default(true)
-  dailyWage       Int     @default(380000)
-  isActive        Boolean @default(true)
+  canUseApp       Boolean   @default(true)
+  dailyWage       Int       @default(380000)
+  insuranceSalary Int       @default(0)
+  isActive        Boolean   @default(true)
+  approvalStatus  String    @default("APPROVED")
+  boundDeviceId   String?
+  boundDeviceName String?
+  boundAt         DateTime?
 
   defaultBranch     Branch               @relation("DefaultBranch", fields: [defaultBranchId], references: [id])
   defaultShift      WorkShift            @relation("DefaultShift", fields: [defaultShiftId], references: [id])
   attendanceRecords AttendanceRecord[]   @relation("UserAttendance")
   recordedRecords   AttendanceRecord[]   @relation("RecordedBy")
-  auditLogs         AttendanceAuditLog[] @relation("AuditActor")
+  auditLogs         AttendanceAuditLog[]       @relation("AuditActor")
+  payrollLocks      PayrollPeriodLock[]        @relation("PeriodLockActor")
+  payrollAdjustments MonthlyPayrollAdjustment[]
 }
 
 model AttendanceRecord {
@@ -74,10 +82,13 @@ model AttendanceRecord {
   lateMinutes    Int      @default(0)
   source         String
   recordedById   Int
-  gpsLat         Float?
-  gpsLng         Float?
-  photoUrl       String?
-  note           String?
+  gpsLat           Float?
+  gpsLng           Float?
+  photoUrl         String?
+  checkOutGpsLat   Float?
+  checkOutGpsLng   Float?
+  checkOutPhotoUrl String?
+  note             String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -90,16 +101,51 @@ model AttendanceRecord {
 }
 
 model AttendanceAuditLog {
-  id        Int      @id @default(autoincrement())
-  recordId  Int?
-  action    String
-  oldData   String?
-  newData   String?
-  actorId   Int
-  createdAt DateTime @default(now())
+  id           Int      @id @default(autoincrement())
+  recordId     Int?
+  action       String
+  oldData      String?
+  newData      String?
+  actorId      Int
+  operatorName String?
+  reason       String?
+  ipAddress    String?
+  userAgent    String?
+  createdAt    DateTime @default(now())
 
   record AttendanceRecord? @relation(fields: [recordId], references: [id], onDelete: SetNull)
   actor  User              @relation("AuditActor", fields: [actorId], references: [id])
+}
+
+model PayrollPeriodLock {
+  id         Int      @id @default(autoincrement())
+  month      String   @unique
+  isLocked   Boolean  @default(true)
+  lockedById Int
+  lockedAt   DateTime @default(now())
+  reason     String?
+  updatedAt  DateTime @updatedAt
+
+  lockedBy User @relation("PeriodLockActor", fields: [lockedById], references: [id])
+}
+
+model MonthlyPayrollAdjustment {
+  id                      Int      @id @default(autoincrement())
+  userId                  Int
+  month                   String
+  responsibilityAllowance Int      @default(0)
+  phoneAllowance          Int      @default(0)
+  truckOtAllowance        Int      @default(0)
+  passTripCount           Int      @default(0)
+  salaryAdvance           Int      @default(0)
+  previousDebt            Int      @default(0)
+  debtDeduction           Int      @default(0)
+  note                    String?
+  updatedAt               DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, month])
 }
 
 model OtpCode {

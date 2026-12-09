@@ -128,28 +128,68 @@ class UserModel {
 class MonthlySummaryModel {
   final String month;
   final double workDays;
+  final double holidayWorkDays;
   final int lateDays;
   final double totalOtHours;
   final double payableDays;
+  final int basePay;
+  final int holidayPay;
+  final int otPay;
+  final int mondayBonus;
+  final int totalAllowances;
+  final int mondayAbsencePenalty;
+  final int excessAbsencePenalty;
+  final int insuranceDeduction;
+  final int salaryAdvance;
+  final int debtDeduction;
+  final int totalDeductions;
+  final int netSalary;
   final int estimatedSalary;
 
   MonthlySummaryModel({
     required this.month,
     required this.workDays,
+    this.holidayWorkDays = 0,
     required this.lateDays,
     required this.totalOtHours,
     required this.payableDays,
+    this.basePay = 0,
+    this.holidayPay = 0,
+    this.otPay = 0,
+    this.mondayBonus = 0,
+    this.totalAllowances = 0,
+    this.mondayAbsencePenalty = 0,
+    this.excessAbsencePenalty = 0,
+    this.insuranceDeduction = 0,
+    this.salaryAdvance = 0,
+    this.debtDeduction = 0,
+    this.totalDeductions = 0,
+    this.netSalary = 0,
     required this.estimatedSalary,
   });
 
   factory MonthlySummaryModel.fromJson(Map<String, dynamic> json) {
+    final est = (json['estimatedSalary'] as num).toInt();
     return MonthlySummaryModel(
       month: json['month'] as String,
       workDays: (json['workDays'] as num).toDouble(),
+      holidayWorkDays: (json['holidayWorkDays'] as num?)?.toDouble() ?? 0,
       lateDays: (json['lateDays'] as num).toInt(),
       totalOtHours: (json['totalOtHours'] as num).toDouble(),
       payableDays: (json['payableDays'] as num).toDouble(),
-      estimatedSalary: (json['estimatedSalary'] as num).toInt(),
+      basePay: (json['basePay'] as num?)?.toInt() ?? 0,
+      holidayPay: (json['holidayPay'] as num?)?.toInt() ?? 0,
+      otPay: (json['otPay'] as num?)?.toInt() ?? 0,
+      mondayBonus: (json['mondayBonus'] as num?)?.toInt() ?? 0,
+      totalAllowances: (json['totalAllowances'] as num?)?.toInt() ?? 0,
+      mondayAbsencePenalty: (json['mondayAbsencePenalty'] as num?)?.toInt() ?? 0,
+      excessAbsencePenalty: (json['excessAbsencePenalty'] as num?)?.toInt() ?? 0,
+      insuranceDeduction: (json['insuranceDeduction'] as num?)?.toInt() ?? 0,
+      salaryAdvance: (json['salaryAdvance'] as num?)?.toInt() ?? 0,
+      debtDeduction: (json['debtDeduction'] as num?)?.toInt() ?? 0,
+      totalDeductions: (json['totalDeductions'] as num?)?.toInt() ?? 0,
+      netSalary: (json['netSalary'] as num?)?.toInt() ?? est,
+      estimatedSalary: est,
     );
   }
 }

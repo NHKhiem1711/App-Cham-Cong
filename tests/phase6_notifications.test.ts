@@ -102,7 +102,14 @@ describe("Phase 6: Real-time Admin Notifications for Employee App Check-in/Check
     // Employee checks out at 17:10 GMT+7 -> Admin gets 1 CHECK_OUT notification
     vi.setSystemTime(new Date("2026-06-20T10:10:00.000Z"));
     const outRes = await checkOutPost(
-      makeRequest("/api/attendance/check-out", { method: "POST", cookie: vpCookie })
+      makeRequest("/api/attendance/check-out", {
+        method: "POST",
+        cookie: vpCookie,
+        body: {
+          gpsLat: branchVP.latitude,
+          gpsLng: branchVP.longitude,
+        },
+      })
     );
     expect(outRes.status).toBe(200);
 

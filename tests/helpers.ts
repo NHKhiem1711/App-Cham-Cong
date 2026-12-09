@@ -6,6 +6,8 @@ import { AUTH_COOKIE_NAME } from "@/lib/auth";
 
 export async function resetAndSeedDb() {
   await prisma.otpCode.deleteMany();
+  await prisma.monthlyPayrollAdjustment.deleteMany();
+  await prisma.payrollPeriodLock.deleteMany();
   await prisma.attendanceAuditLog.deleteMany();
   await prisma.attendanceRecord.deleteMany();
   await prisma.user.deleteMany();

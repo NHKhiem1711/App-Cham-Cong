@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/auth";
 import { getVietnamDateParts } from "@/lib/time-utils";
 import {
   buildMonthlyReport,
+  type PayrollAdjustmentInput,
   type PayrollEmployeeInput,
   type PayrollRecordInput,
 } from "@/lib/payroll-engine";
@@ -43,14 +44,31 @@ export async function GET(req: NextRequest) {
     ? rawUsers.filter((u) => matchesUserSearch(u, search))
     : rawUsers;
 
-  const records = await prisma.attendanceRecord.findMany({
-    where: {
-      userId: { in: users.map((u) => u.id) },
-      workDate: { startsWith: `${month}-` },
-    },
-    include: { actualBranch: true },
-    orderBy: { workDate: "asc" },
-  });
+  const [records, adjustments] = await Promise.all([
+    prisma.attendanceRecord.findMany({
+      where: {
+        userId: { in: users.map((u) => u.id) },
+        workDate: { startsWith: `${month}-` },
+      },
+      include: {
+        actualBranch: true,
+        recordedBy: {
+          select: { id: true, empCode: true, fullName: true },
+        },
+      },
+      orderBy: { workDate: "asc" },
+    }),
+    prisma.monthlyPayrollAdjustment.findMany({
+      where: {
+        userId: { in: users.map((u) => u.id) },
+        month,
+      },
+    }),
+  ]);
+
+  const adjustmentsByUser = new Map<number, PayrollAdjustmentInput>(
+    adjustments.map((a) => [a.userId, a])
+  );
 
   const recordsByUser = new Map<number, PayrollRecordInput[]>();
   for (const r of records) {
@@ -66,6 +84,10 @@ export async function GET(req: NextRequest) {
       checkInTime: r.checkInTime,
       checkOutTime: r.checkOutTime,
       note: r.note,
+      recordedById: r.recordedById,
+      recordedByName: r.recordedBy.fullName,
+      recordedByEmpCode: r.recordedBy.empCode,
+      updatedAt: r.updatedAt.toISOString(),
     });
     recordsByUser.set(r.userId, list);
   }
@@ -78,6 +100,7 @@ export async function GET(req: NextRequest) {
     branchId: u.defaultBranchId,
     branchName: u.defaultBranch.name,
     dailyWage: u.dailyWage,
+    insuranceSalary: u.insuranceSalary,
     canUseApp: u.canUseApp,
     avatarUrl: u.avatarUrl,
     shiftName: u.defaultShift.name,
@@ -86,6 +109,6 @@ export async function GET(req: NextRequest) {
     graceLateMinutes: u.defaultShift.graceLateMinutes,
   }));
 
-  const report = buildMonthlyReport(employeeInputs, recordsByUser, month);
+  const report = buildMonthlyReport(employeeInputs, recordsByUser, month, adjustmentsByUser);
   return NextResponse.json(report);
 }

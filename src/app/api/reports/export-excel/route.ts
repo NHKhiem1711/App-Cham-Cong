@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/auth";
 import { getVietnamDateParts } from "@/lib/time-utils";
 import {
   buildMonthlyReport,
+  type PayrollAdjustmentInput,
   type PayrollEmployeeInput,
   type PayrollRecordInput,
 } from "@/lib/payroll-engine";
@@ -50,18 +51,30 @@ export async function GET(req: NextRequest) {
     ? rawUsers.filter((u) => matchesUserSearch(u, search))
     : rawUsers;
 
-  const records = await prisma.attendanceRecord.findMany({
-    where: {
-      userId: { in: users.map((u) => u.id) },
-      workDate: { startsWith: `${month}-` },
-    },
-    include: {
-      user: true,
-      actualBranch: true,
-      recordedBy: { select: { fullName: true, empCode: true } },
-    },
-    orderBy: [{ workDate: "asc" }, { userId: "asc" }],
-  });
+  const [records, adjustments] = await Promise.all([
+    prisma.attendanceRecord.findMany({
+      where: {
+        userId: { in: users.map((u) => u.id) },
+        workDate: { startsWith: `${month}-` },
+      },
+      include: {
+        user: true,
+        actualBranch: true,
+        recordedBy: { select: { fullName: true, empCode: true } },
+      },
+      orderBy: [{ workDate: "asc" }, { userId: "asc" }],
+    }),
+    prisma.monthlyPayrollAdjustment.findMany({
+      where: {
+        userId: { in: users.map((u) => u.id) },
+        month,
+      },
+    }),
+  ]);
+
+  const adjustmentsByUser = new Map<number, PayrollAdjustmentInput>(
+    adjustments.map((a) => [a.userId, a])
+  );
 
   const recordsByUser = new Map<number, PayrollRecordInput[]>();
   const detailRows: ExcelDetailRow[] = [];
@@ -105,10 +118,11 @@ export async function GET(req: NextRequest) {
     branchId: u.defaultBranchId,
     branchName: u.defaultBranch.name,
     dailyWage: u.dailyWage,
+    insuranceSalary: u.insuranceSalary,
     canUseApp: u.canUseApp,
   }));
 
-  const report = buildMonthlyReport(employeeInputs, recordsByUser, month);
+  const report = buildMonthlyReport(employeeInputs, recordsByUser, month, adjustmentsByUser);
   const buffer = await generateMonthlyExcelBuffer(report, detailRows, branchFilterLabel);
 
   return new NextResponse(new Uint8Array(buffer), {

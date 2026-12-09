@@ -8,6 +8,7 @@ import {
   verifyPassword,
 } from "@/lib/auth";
 import { normalizeVietnamPhone } from "@/lib/phone-utils";
+import { extractDeviceSummary } from "@/lib/request-meta";
 
 const loginSchema = z
   .object({
@@ -15,6 +16,8 @@ const loginSchema = z
     email: z.string().trim().optional(),
     phone: z.string().trim().optional(),
     password: z.string().min(1, "Vui lòng nhập mật khẩu"),
+    deviceId: z.string().trim().min(6).max(120).optional(),
+    deviceName: z.string().trim().max(120).optional(),
   })
   .refine(
     (d) => Boolean(d.identifier || d.email || d.phone),
@@ -54,12 +57,12 @@ export async function POST(req: NextRequest) {
         );
       }
       user = await prisma.user.findFirst({
-        where: { phone: normalizedPhone, isActive: true },
+        where: { phone: normalizedPhone },
         include: { defaultBranch: true, defaultShift: true },
       });
     }
 
-    if (!user || !user.passwordHash || !user.isActive) {
+    if (!user || !user.passwordHash) {
       return NextResponse.json(
         { error: "Tài khoản hoặc mật khẩu không chính xác" },
         { status: 401 }
@@ -72,6 +75,80 @@ export async function POST(req: NextRequest) {
         { error: "Tài khoản hoặc mật khẩu không chính xác" },
         { status: 401 }
       );
+    }
+
+    if (user.approvalStatus === "PENDING") {
+      return NextResponse.json(
+        {
+          error:
+            "Tài khoản của bạn đang chờ Quản trị viên / HR duyệt. Vui lòng liên hệ phòng nhân sự để kích hoạt.",
+          pendingApproval: true,
+        },
+        { status: 403 }
+      );
+    }
+
+    if (user.approvalStatus === "REJECTED") {
+      return NextResponse.json(
+        { error: "Yêu cầu đăng ký tài khoản của bạn đã bị từ chối." },
+        { status: 403 }
+      );
+    }
+
+    if (!user.isActive) {
+      return NextResponse.json(
+        { error: "Tài khoản của bạn đã bị tạm khóa bởi Quản trị viên." },
+        { status: 403 }
+      );
+    }
+
+    // 1 Account = 1 Device binding for EMPLOYEE accounts (anti-buddy-punching)
+    const incomingDeviceId = parsed.data.deviceId;
+    if (user.role === "EMPLOYEE" && incomingDeviceId) {
+      if (user.boundDeviceId && user.boundDeviceId !== incomingDeviceId) {
+        return NextResponse.json(
+          {
+            error: `Tài khoản này đã được gắn cố định với thiết bị khác (${
+              user.boundDeviceName || "thiết bị đã đăng ký"
+            }). Nếu bạn đổi điện thoại, vui lòng báo Quản trị viên gỡ khóa thiết bị.`,
+            deviceMismatch: true,
+          },
+          { status: 403 }
+        );
+      }
+
+      if (!user.boundDeviceId) {
+        // Ensure no other active employee already owns this same physical device
+        const otherOwner = await prisma.user.findFirst({
+          where: {
+            id: { not: user.id },
+            role: "EMPLOYEE",
+            isActive: true,
+            boundDeviceId: incomingDeviceId,
+          },
+          select: { id: true, empCode: true, fullName: true },
+        });
+        if (otherOwner) {
+          return NextResponse.json(
+            {
+              error: `Thiết bị này đã được gắn với tài khoản ${otherOwner.empCode} (${otherOwner.fullName}). Không được dùng chung 1 điện thoại để chấm công hộ.`,
+              deviceAlreadyBound: true,
+            },
+            { status: 403 }
+          );
+        }
+
+        const deviceLabel = parsed.data.deviceName || extractDeviceSummary(req);
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            boundDeviceId: incomingDeviceId,
+            boundDeviceName: deviceLabel,
+            boundAt: new Date(),
+          },
+          include: { defaultBranch: true, defaultShift: true },
+        });
+      }
     }
 
     const token = await signToken({

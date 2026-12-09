@@ -99,11 +99,14 @@ describe("Phase 3: Payroll Engine, Monthly Report API & ExcelJS Export", () => {
       expect(summary.workDays).toBe(2.5);
       expect(summary.lateDays).toBe(1);
       expect(summary.paidLeaveDays).toBe(1);
-      expect(summary.unpaidLeaveDays).toBe(1);
+      // KL (1.0) + X/2 (0.5) = 1.5 unpaid
+      expect(summary.unpaidLeaveDays).toBe(1.5);
       expect(summary.payableDays).toBe(3.5);
       expect(summary.totalOtHours).toBe(2);
-      // 3.5 * 400000 + 2 * (400000 / 8) * 1.5 = 1,400,000 + 150,000 = 1,550,000
-      expect(summary.estimatedSalary).toBe(1550000);
+      // 3.5 * 400,000 + 2 * 60,000 (company OT rate) = 1,400,000 + 120,000 = 1,520,000
+      expect(summary.basePay).toBe(1400000);
+      expect(summary.otPay).toBe(120000);
+      expect(summary.estimatedSalary).toBe(1520000);
       expect(summary.days["01"]?.statusCode).toBe("X");
       expect(summary.days["06"]).toBeNull();
     });
@@ -170,33 +173,39 @@ describe("Phase 3: Payroll Engine, Monthly Report API & ExcelJS Export", () => {
       await workbook.xlsx.load(arrayBuffer);
 
       expect(workbook.worksheets.map((ws) => ws.name)).toEqual([
+        "thanhtoanluong",
         "Bang_Cham_Cong_Tong_Hop",
         "Nhat_Ky_Chi_Tiet",
       ]);
 
-      const sheet1 = workbook.getWorksheet("Bang_Cham_Cong_Tong_Hop")!;
-      // Row 5 is first employee row; for 31-day month: E..AI are days 01..31, AJ=workDays, AK=P, AL=KL, AM=T, AN=payableDays
-      const workDaysCell = sheet1.getCell("AJ5").value as ExcelJS.CellFormulaValue;
-      const paidLeaveCell = sheet1.getCell("AK5").value as ExcelJS.CellFormulaValue;
-      const unpaidLeaveCell = sheet1.getCell("AL5").value as ExcelJS.CellFormulaValue;
-      const payableCell = sheet1.getCell("AN5").value as ExcelJS.CellFormulaValue;
+      const paySheet = workbook.getWorksheet("thanhtoanluong")!;
+      // Row 7 is first employee row on thanhtoanluong
+      const basePayFormula = paySheet.getCell("F7").value as ExcelJS.CellFormulaValue;
+      const otPayFormula = paySheet.getCell("J7").value as ExcelJS.CellFormulaValue;
+      const netSalaryFormula = paySheet.getCell("U7").value as ExcelJS.CellFormulaValue;
+      expect(basePayFormula.formula).toBe("ROUND(E7*D7,0)");
+      expect(otPayFormula.formula).toBe("ROUND(I7*60000,0)");
+      expect(netSalaryFormula.formula).toBe("F7+H7+J7+SUM(K7:O7)-SUM(P7:T7)");
 
-      expect(workDaysCell.formula).toMatch(/^COUNTIF\(E5:AI5,"X"\)/);
-      expect(paidLeaveCell.formula).toBe('COUNTIF(E5:AI5,"P")');
-      expect(unpaidLeaveCell.formula).toBe('COUNTIF(E5:AI5,"KL")');
-      expect(payableCell.formula).toBe("AJ5+AK5");
+      const matrixSheet = workbook.getWorksheet("Bang_Cham_Cong_Tong_Hop")!;
+      // 31-day month * 2 cols/day = 62 day cols (F=6 .. BO=67), so BP=68 is Tổng ngày công
+      const workDaysCell = matrixSheet.getCell("BP7").value as ExcelJS.CellFormulaValue;
+      const otHoursCell = matrixSheet.getCell("BT7").value as ExcelJS.CellFormulaValue;
+      expect(workDaysCell.formula).toContain('COUNTIF(F7:BO7,"X")');
+      expect(workDaysCell.formula).toContain('COUNTIF(F7:BO7,"X6")');
+      expect(otHoursCell.formula).toBe("SUM(F7:BO7)");
 
       // Last row must be TỔNG CỘNG with SUM formulas
-      const totalRowIndex = 5 + report.rows.length;
-      expect(sheet1.getCell(`A${totalRowIndex}`).value).toBe("TỔNG CỘNG");
-      const totalWorkDaysCell = sheet1.getCell(`AJ${totalRowIndex}`).value as ExcelJS.CellFormulaValue;
-      expect(totalWorkDaysCell.formula).toMatch(/^SUM\(AJ5:AJ\d+\)$/);
+      const totalRowIndex = 7 + report.rows.length;
+      expect(paySheet.getCell(`A${totalRowIndex}`).value).toBe("TỔNG CỘNG");
+      const totalNetCell = paySheet.getCell(`U${totalRowIndex}`).value as ExcelJS.CellFormulaValue;
+      expect(totalNetCell.formula).toMatch(/^SUM\(U7:U\d+\)$/);
 
-      // Sheet 2 must contain the 3 detail records + 1 header row = 4 rows
-      const sheet2 = workbook.getWorksheet("Nhat_Ky_Chi_Tiet")!;
-      expect(sheet2.rowCount).toBe(4);
-      expect(sheet2.getCell("C2").value).toBe("CN-001");
-      expect(sheet2.getCell("K2").value).toBe("ADMIN_MANUAL");
+      // Sheet 3 must contain the 3 detail records + 1 header row = 4 rows
+      const detailSheet = workbook.getWorksheet("Nhat_Ky_Chi_Tiet")!;
+      expect(detailSheet.rowCount).toBe(4);
+      expect(detailSheet.getCell("C2").value).toBe("CN-001");
+      expect(detailSheet.getCell("K2").value).toBe("ADMIN_MANUAL");
     });
   });
 });

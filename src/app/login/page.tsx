@@ -82,6 +82,21 @@ export default function LoginPage() {
   const [sendingOtp, setSendingOtp] = useState(false);
   const [otpHint, setOtpHint] = useState<string>("");
   const [devOtpCode, setDevOtpCode] = useState<string>("");
+  const [pendingNotice, setPendingNotice] = useState<string>("");
+
+  function getOrCreateWebDeviceId(): string {
+    try {
+      const key = "nt_web_device_id";
+      let id = window.localStorage.getItem(key);
+      if (!id) {
+        id = `web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+        window.localStorage.setItem(key, id);
+      }
+      return id;
+    } catch {
+      return "";
+    }
+  }
 
   useEffect(() => {
     setOriginUrl(window.location.origin);
@@ -111,10 +126,15 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
     try {
+      const deviceId = getOrCreateWebDeviceId();
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier, password }),
+        body: JSON.stringify({
+          identifier,
+          password,
+          ...(deviceId ? { deviceId } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -197,6 +217,16 @@ export default function LoginPage() {
         setError(data.error || "Đăng ký thất bại");
         return;
       }
+      if (data.pendingApproval) {
+        setPendingNotice(
+          data.message ||
+            "Đăng ký thành công! Tài khoản đang chờ Quản trị viên / HR duyệt trước khi đăng nhập."
+        );
+        setMode("login");
+        setIdentifier(regPhone);
+        setPassword("");
+        return;
+      }
       router.push("/employee");
       router.refresh();
     } catch {
@@ -261,6 +291,11 @@ export default function LoginPage() {
         </div>
 
         <div className="p-6 sm:p-7">
+          {pendingNotice && (
+            <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
+              {pendingNotice}
+            </div>
+          )}
           {error && (
             <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
               {error}

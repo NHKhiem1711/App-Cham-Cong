@@ -42,9 +42,10 @@ export async function POST(req: NextRequest) {
       data: { phone, code, expiresAt },
     });
 
-    // In local/demo without SMS gateway, expose devOtp so users can test immediately
+    // In local/test without SMS gateway, expose devOtp; NEVER expose in production
     const smsProviderConfigured = Boolean(process.env.SMS_API_KEY?.trim());
-    if (!smsProviderConfigured) {
+    const allowDevOtp = !smsProviderConfigured && process.env.NODE_ENV !== "production";
+    if (allowDevOtp) {
       console.log(`[Nông Thịnh OTP] SĐT ${phone} -> Mã xác thực: ${code}`);
     }
 
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
       sent: true,
       phone,
       expiresInSeconds: 300,
-      ...(smsProviderConfigured ? {} : { devOtp: code }),
+      ...(allowDevOtp ? { devOtp: code } : {}),
     });
   } catch {
     return NextResponse.json({ error: "Không thể gửi mã OTP" }, { status: 400 });

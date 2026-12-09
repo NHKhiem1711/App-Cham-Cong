@@ -1,20 +1,22 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Download, RefreshCw, Search, Clock, Table2 } from "lucide-react";
+import { Download, RefreshCw, Search, Clock, Table2, Lock, Unlock, X, Banknote, SlidersHorizontal } from "lucide-react";
 import type {
   BranchDTO,
   MonthlyDayCell,
   MonthlyReportDTO,
   MonthlyRowDTO,
+  PayrollPeriodLockDTO,
 } from "@/types/attendance";
 import { StatusBadge, formatVnd } from "@/components/StatusBadge";
 import {
   EditAttendanceModal,
+  type CurrentAdminInfo,
   type EditAttendanceTarget,
 } from "@/components/EditAttendanceModal";
 
-type ViewMode = "timeline" | "compact";
+type ViewMode = "timeline" | "compact" | "payroll";
 
 const WEEKDAY_LABELS = [
   "Chủ nhật",
@@ -38,6 +40,11 @@ const AVATAR_COLORS = [
 function getCurrentMonthVN(): string {
   const vn = new Date(Date.now() + 7 * 60 * 60 * 1000);
   return vn.toISOString().slice(0, 7);
+}
+
+function getTodayVN(): string {
+  const vn = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  return vn.toISOString().slice(0, 10);
 }
 
 function getDayMeta(month: string, dayStr: string): { label: string; isWeekend: boolean } {
@@ -128,14 +135,92 @@ export default function AdminMonthlyMatrixPage() {
   const [department, setDepartment] = useState("");
 
   const [branches, setBranches] = useState<BranchDTO[]>([]);
+  const [currentAdmin, setCurrentAdmin] = useState<CurrentAdminInfo | null>(null);
   const [report, setReport] = useState<MonthlyReportDTO | null>(null);
   const [loading, setLoading] = useState(true);
   const [editTarget, setEditTarget] = useState<EditAttendanceTarget | null>(null);
+  const [periodLock, setPeriodLock] = useState<PayrollPeriodLockDTO | null>(null);
+  const [lockModalAction, setLockModalAction] = useState<"LOCK" | "UNLOCK" | null>(null);
+  const [lockReason, setLockReason] = useState("");
+  const [lockSubmitting, setLockSubmitting] = useState(false);
+  const [lockError, setLockError] = useState("");
+  const [lockToast, setLockToast] = useState("");
+
+  // Monthly Payroll Adjustment Modal
+  const [adjRow, setAdjRow] = useState<MonthlyRowDTO | null>(null);
+  const [adjForm, setAdjForm] = useState({
+    responsibilityAllowance: 0,
+    phoneAllowance: 0,
+    truckOtAllowance: 0,
+    passTripCount: 0,
+    salaryAdvance: 0,
+    previousDebt: 0,
+    debtDeduction: 0,
+    note: "",
+  });
+  const [adjSaving, setAdjSaving] = useState(false);
+
+  function openAdjModal(row: MonthlyRowDTO) {
+    if (isMonthLocked) {
+      setLockToast(`Kỳ công tháng ${month} đã chốt khóa, không thể chỉnh phụ cấp/tạm ứng.`);
+      return;
+    }
+    setAdjRow(row);
+    setAdjForm({
+      responsibilityAllowance: row.responsibilityAllowance ?? 0,
+      phoneAllowance: row.phoneAllowance ?? 0,
+      truckOtAllowance: row.truckOtAllowance ?? 0,
+      passTripCount: row.passTripCount ?? 0,
+      salaryAdvance: row.salaryAdvance ?? 0,
+      previousDebt: row.previousDebt ?? 0,
+      debtDeduction: row.debtDeduction ?? 0,
+      note: row.adjustmentNote ?? "",
+    });
+  }
+
+  async function handleSaveAdjustment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adjRow) return;
+    setAdjSaving(true);
+    try {
+      const res = await fetch("/api/reports/payroll-adjustments", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: adjRow.userId,
+          month,
+          responsibilityAllowance: Number(adjForm.responsibilityAllowance) || 0,
+          phoneAllowance: Number(adjForm.phoneAllowance) || 0,
+          truckOtAllowance: Number(adjForm.truckOtAllowance) || 0,
+          passTripCount: Number(adjForm.passTripCount) || 0,
+          salaryAdvance: Number(adjForm.salaryAdvance) || 0,
+          previousDebt: Number(adjForm.previousDebt) || 0,
+          debtDeduction: Number(adjForm.debtDeduction) || 0,
+          note: adjForm.note.trim() || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setLockToast(`Lỗi: ${data.error || "Không thể lưu phụ cấp"}`);
+        return;
+      }
+      setLockToast(`Đã cập nhật phụ cấp / khấu trừ tháng ${month} cho ${adjRow.fullName}.`);
+      setAdjRow(null);
+      await fetchReport();
+    } finally {
+      setAdjSaving(false);
+    }
+  }
 
   useEffect(() => {
     fetch("/api/branches")
       .then((r) => (r.ok ? r.json() : []))
       .then(setBranches);
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((me) => {
+        if (me) setCurrentAdmin({ id: me.id, empCode: me.empCode, fullName: me.fullName });
+      });
   }, []);
 
   const fetchReport = useCallback(async () => {
@@ -145,16 +230,62 @@ export default function AdminMonthlyMatrixPage() {
       if (search.trim()) qs.set("search", search.trim());
       if (branchId) qs.set("branchId", branchId);
       if (department) qs.set("department", department);
-      const res = await fetch(`/api/reports/monthly?${qs.toString()}`, {
-        cache: "no-store",
-      });
+      const [res, lockRes] = await Promise.all([
+        fetch(`/api/reports/monthly?${qs.toString()}`, { cache: "no-store" }),
+        fetch(`/api/payroll-locks?month=${month}`, { cache: "no-store" }),
+      ]);
       if (res.ok) {
         setReport(await res.json());
+      }
+      if (lockRes.ok) {
+        const lockData = await lockRes.json();
+        setPeriodLock(lockData.isLocked ? lockData.lock : null);
       }
     } finally {
       setLoading(false);
     }
   }, [month, search, branchId, department]);
+
+  const isMonthLocked = Boolean(periodLock?.isLocked);
+
+  async function handleLockSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!lockModalAction) return;
+    if (lockModalAction === "UNLOCK" && lockReason.trim().length < 3) {
+      setLockError("Vui lòng nhập lý do mở khóa kỳ công (tối thiểu 3 ký tự).");
+      return;
+    }
+    setLockSubmitting(true);
+    setLockError("");
+    try {
+      const res = await fetch("/api/payroll-locks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          month,
+          action: lockModalAction,
+          reason: lockReason.trim() || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setLockError(data.error || "Không thể cập nhật trạng thái khóa kỳ công");
+        return;
+      }
+      setPeriodLock(data.isLocked ? data.lock : null);
+      setLockToast(
+        lockModalAction === "LOCK"
+          ? `Đã chốt và khóa kỳ công tháng ${month}. Không thể sửa/xóa dữ liệu công trong tháng này.`
+          : `Đã mở khóa kỳ công tháng ${month}.`
+      );
+      setLockModalAction(null);
+      setLockReason("");
+    } catch {
+      setLockError("Lỗi kết nối máy chủ");
+    } finally {
+      setLockSubmitting(false);
+    }
+  }
 
   useEffect(() => {
     const timer = setTimeout(fetchReport, 200);
@@ -182,14 +313,21 @@ export default function AdminMonthlyMatrixPage() {
     : [];
 
   function openCellModal(row: MonthlyRowDTO, dayStr: string, cell: MonthlyDayCell | null) {
+    if (isMonthLocked) {
+      setLockToast(
+        `Kỳ công tháng ${month} đã chốt khóa bởi ${periodLock?.lockedBy.fullName}. Hãy mở khóa trước nếu cần điều chỉnh.`
+      );
+      return;
+    }
     setEditTarget({
       userId: row.userId,
       empCode: row.empCode,
       fullName: row.fullName,
       workDate: `${month}-${dayStr}`,
       defaultBranchId: row.branchId,
-      defaultStartTime: row.shiftStartTime ?? "08:00",
+      defaultStartTime: row.shiftStartTime ?? "07:00",
       defaultEndTime: row.shiftEndTime ?? "17:00",
+      canUseApp: row.canUseApp,
       existing: cell
         ? {
             statusCode: cell.statusCode,
@@ -198,6 +336,11 @@ export default function AdminMonthlyMatrixPage() {
             otHours: cell.otHours,
             actualBranchId: cell.actualBranchId,
             note: cell.note,
+            source: cell.source,
+            recordedById: cell.recordedById,
+            recordedByName: cell.recordedByName ?? null,
+            recordedByEmpCode: cell.recordedByEmpCode ?? null,
+            updatedAt: cell.updatedAt ?? null,
           }
         : null,
     });
@@ -240,6 +383,18 @@ export default function AdminMonthlyMatrixPage() {
               <Table2 className="h-3.5 w-3.5" />
               Ký hiệu gọn (X/T/P)
             </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("payroll")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                viewMode === "payroll"
+                  ? "bg-white text-brand-800 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Banknote className="h-3.5 w-3.5" />
+              Bảng thanh toán lương
+            </button>
           </div>
 
           <button
@@ -250,6 +405,31 @@ export default function AdminMonthlyMatrixPage() {
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             Tải lại
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setLockError("");
+              setLockReason("");
+              setLockModalAction(isMonthLocked ? "UNLOCK" : "LOCK");
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-bold shadow-sm transition ${
+              isMonthLocked
+                ? "border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                : "border border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100"
+            }`}
+          >
+            {isMonthLocked ? (
+              <>
+                <Unlock className="h-4 w-4" />
+                Mở khóa tháng
+              </>
+            ) : (
+              <>
+                <Lock className="h-4 w-4" />
+                Chốt &amp; Khóa tháng
+              </>
+            )}
+          </button>
           <a
             href={exportUrl}
             className="inline-flex items-center gap-2 rounded-xl bg-brand-800 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-brand-900"
@@ -259,6 +439,26 @@ export default function AdminMonthlyMatrixPage() {
           </a>
         </div>
       </div>
+
+      {isMonthLocked && periodLock && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+          <div className="flex items-center gap-2">
+            <Lock className="h-4 w-4 shrink-0 text-rose-600" />
+            <span>
+              <strong>Kỳ công tháng {month} ĐÃ CHỐT KHÓA</strong> bởi{" "}
+              <strong>{periodLock.lockedBy.fullName}</strong> lúc{" "}
+              {new Date(periodLock.lockedAt).toLocaleString("vi-VN")}
+              {periodLock.reason ? ` (${periodLock.reason})` : ""}. Mọi thao tác chấm mới/chỉnh sửa/xóa đều bị chặn.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {lockToast && (
+        <div className="rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-900">
+          {lockToast}
+        </div>
+      )}
 
       {/* Filters */}
       <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -460,14 +660,23 @@ export default function AdminMonthlyMatrixPage() {
                         {dayList.map((d) => {
                           const cell = row.days[d];
                           const meta = getDayMeta(month, d);
+                          const isFutureCell = `${month}-${d}` > getTodayVN();
                           if (!cell) {
                             return (
                               <td
                                 key={d}
                                 onClick={() => openCellModal(row, d, null)}
-                                title={`Bấm để chấm công ngày ${month}-${d}`}
+                                title={
+                                  isFutureCell
+                                    ? `Ngày tương lai ${month}-${d} — chỉ cho nhập trước nghỉ phép (P / KL)`
+                                    : `Bấm để chấm công ngày ${month}-${d}`
+                                }
                                 className={`cursor-pointer border-r border-slate-100 px-2.5 py-3 text-center transition hover:bg-brand-50/60 ${
-                                  meta.isWeekend ? "bg-slate-50/40" : ""
+                                  isFutureCell
+                                    ? "bg-slate-100/50"
+                                    : meta.isWeekend
+                                      ? "bg-slate-50/40"
+                                      : ""
                                 }`}
                               >
                                 <span className="text-slate-200">—</span>
@@ -568,6 +777,142 @@ export default function AdminMonthlyMatrixPage() {
             </table>
           </div>
         </div>
+      ) : viewMode === "payroll" ? (
+        /* MODE 3: COMPANY PAYROLL TABLE (Matching BCC VÀ LƯƠNG THÁNG 11.xlsx) */
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="border-b border-slate-100 bg-brand-50/60 px-4 py-2.5 text-xs text-brand-900">
+            <strong>Quy tắc tính lương chuẩn công ty:</strong> OT <strong>60.000đ/h</strong> · Thưởng đi làm Thứ 2 <strong>+50.000đ</strong> · Phạt nghỉ Thứ 2 <strong>-100.000đ</strong> · Nghỉ quá 2 ngày/tháng <strong>-60.000đ/ngày</strong> · Làm lễ <strong>X2</strong> · BHXH <strong>10.5%</strong> · Pass xe <strong>15.000đ/tua</strong>.
+          </div>
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-200 text-xs">
+              <thead>
+                <tr className="bg-brand-900 text-white">
+                  <th className="sticky left-0 z-10 bg-brand-900 px-3 py-3 text-left font-semibold">Nhân sự</th>
+                  <th className="px-2.5 py-3 text-right font-semibold">Lương ngày</th>
+                  <th className="px-2.5 py-3 text-right font-semibold">Công</th>
+                  <th className="px-2.5 py-3 text-right font-semibold">Thành tiền (1)</th>
+                  <th className="px-2.5 py-3 text-right font-semibold">Lễ X2 (2)</th>
+                  <th className="px-2.5 py-3 text-right font-semibold">OT 60k/h (3)</th>
+                  <th className="px-2.5 py-3 text-right font-semibold">Thưởng T2</th>
+                  <th className="px-2.5 py-3 text-right font-semibold">Tổng PC (4)</th>
+                  <th className="bg-rose-900/90 px-2.5 py-3 text-right font-semibold">Tạm ứng</th>
+                  <th className="bg-rose-900/90 px-2.5 py-3 text-right font-semibold">Phạt T2 / &gt;2ng</th>
+                  <th className="bg-rose-900/90 px-2.5 py-3 text-right font-semibold">BHXH 10.5%</th>
+                  <th className="bg-rose-900/90 px-2.5 py-3 text-right font-semibold">Trừ nợ</th>
+                  <th className="bg-emerald-800 px-3 py-3 text-right font-bold">Thực lãnh</th>
+                  <th className="px-3 py-3 text-right font-semibold">Phụ cấp / Ứng</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {loading ? (
+                  <tr>
+                    <td colSpan={14} className="px-4 py-10 text-center text-slate-400">
+                      Đang tổng hợp bảng thanh toán lương...
+                    </td>
+                  </tr>
+                ) : !report?.rows.length ? (
+                  <tr>
+                    <td colSpan={14} className="px-4 py-10 text-center text-slate-400">
+                      Chưa có dữ liệu nhân sự.
+                    </td>
+                  </tr>
+                ) : (
+                  report.rows.map((row) => {
+                    const penalties = (row.mondayAbsencePenalty ?? 0) + (row.excessAbsencePenalty ?? 0);
+                    return (
+                      <tr key={row.userId} className="hover:bg-slate-50">
+                        <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3 py-2.5">
+                          <div className="font-bold text-slate-900">{row.fullName}</div>
+                          <div className="text-[11px] text-slate-400">
+                            {row.empCode} · {row.department}
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-2.5 py-2.5 text-right text-slate-600">
+                          {formatVnd(row.dailyWage)}
+                        </td>
+                        <td className="px-2.5 py-2.5 text-right font-bold text-slate-900">
+                          {row.payableDays}
+                        </td>
+                        <td className="whitespace-nowrap px-2.5 py-2.5 text-right font-medium text-slate-800">
+                          {formatVnd(row.basePay ?? 0)}
+                        </td>
+                        <td className="whitespace-nowrap px-2.5 py-2.5 text-right text-amber-800">
+                          {(row.holidayPay ?? 0) > 0 ? formatVnd(row.holidayPay ?? 0) : "—"}
+                        </td>
+                        <td className="whitespace-nowrap px-2.5 py-2.5 text-right text-sky-800">
+                          {(row.otPay ?? 0) > 0 ? (
+                            <div>
+                              <div>{formatVnd(row.otPay ?? 0)}</div>
+                              <div className="text-[10px] text-slate-400">{row.totalOtHours}h</div>
+                            </div>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-2.5 py-2.5 text-right text-emerald-700">
+                          {(row.mondayBonus ?? 0) > 0 ? `+${formatVnd(row.mondayBonus ?? 0)}` : "—"}
+                        </td>
+                        <td className="whitespace-nowrap px-2.5 py-2.5 text-right font-medium text-emerald-800">
+                          {formatVnd(row.totalAllowances ?? 0)}
+                        </td>
+                        <td className="whitespace-nowrap px-2.5 py-2.5 text-right text-rose-700">
+                          {(row.salaryAdvance ?? 0) > 0 ? formatVnd(row.salaryAdvance ?? 0) : "—"}
+                        </td>
+                        <td className="whitespace-nowrap px-2.5 py-2.5 text-right text-rose-700">
+                          {penalties > 0 ? formatVnd(penalties) : "—"}
+                        </td>
+                        <td className="whitespace-nowrap px-2.5 py-2.5 text-right text-rose-700">
+                          {(row.insuranceDeduction ?? 0) > 0 ? formatVnd(row.insuranceDeduction ?? 0) : "—"}
+                        </td>
+                        <td className="whitespace-nowrap px-2.5 py-2.5 text-right text-rose-700">
+                          {(row.debtDeduction ?? 0) > 0 ? formatVnd(row.debtDeduction ?? 0) : "—"}
+                        </td>
+                        <td className="whitespace-nowrap bg-emerald-50/70 px-3 py-2.5 text-right text-sm font-extrabold text-brand-900">
+                          {formatVnd(row.netSalary ?? row.estimatedSalary)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openAdjModal(row)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-brand-700 hover:text-brand-800"
+                          >
+                            <SlidersHorizontal className="h-3.5 w-3.5" />
+                            Điều chỉnh
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+              {report && report.rows.length > 0 && (
+                <tfoot>
+                  <tr className="border-t-2 border-brand-800 bg-brand-100/80 font-bold text-brand-950">
+                    <td colSpan={2} className="px-3 py-3 text-right uppercase">
+                      TỔNG CỘNG ({report.rows.length} NV)
+                    </td>
+                    <td className="px-2.5 py-3 text-right">{report.totals.payableDays}</td>
+                    <td className="whitespace-nowrap px-2.5 py-3 text-right">{formatVnd(report.totals.basePay ?? 0)}</td>
+                    <td className="whitespace-nowrap px-2.5 py-3 text-right">{formatVnd(report.totals.holidayPay ?? 0)}</td>
+                    <td className="whitespace-nowrap px-2.5 py-3 text-right">{formatVnd(report.totals.otPay ?? 0)}</td>
+                    <td className="whitespace-nowrap px-2.5 py-3 text-right">{formatVnd(report.totals.mondayBonus ?? 0)}</td>
+                    <td className="whitespace-nowrap px-2.5 py-3 text-right">{formatVnd(report.totals.totalAllowances ?? 0)}</td>
+                    <td className="whitespace-nowrap px-2.5 py-3 text-right">{formatVnd(report.totals.salaryAdvance ?? 0)}</td>
+                    <td className="whitespace-nowrap px-2.5 py-3 text-right">
+                      {formatVnd((report.totals.mondayAbsencePenalty ?? 0) + (report.totals.excessAbsencePenalty ?? 0))}
+                    </td>
+                    <td className="whitespace-nowrap px-2.5 py-3 text-right">{formatVnd(report.totals.insuranceDeduction ?? 0)}</td>
+                    <td className="whitespace-nowrap px-2.5 py-3 text-right">{formatVnd(report.totals.debtDeduction ?? 0)}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-right text-sm">
+                      {formatVnd(report.totals.netSalary ?? report.totals.estimatedSalary)}
+                    </td>
+                    <td />
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+        </div>
       ) : (
         /* MODE 2: COMPACT SYMBOL MATRIX (X / T / X/2 / P / KL — preserved 100%) */
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -637,6 +982,7 @@ export default function AdminMonthlyMatrixPage() {
                       </td>
                       {dayList.map((d) => {
                         const cell = row.days[d];
+                        const isFutureCell = `${month}-${d}` > getTodayVN();
                         return (
                           <td
                             key={d}
@@ -645,7 +991,9 @@ export default function AdminMonthlyMatrixPage() {
                               cell
                                 ? `${cell.statusCode} · ${cell.checkInTime ?? "--"}–${
                                     cell.checkOutTime ?? "--"
-                                  } (${cell.source})${
+                                  } (${cell.source}${
+                                    cell.recordedByName ? ` · ${cell.recordedByName}` : ""
+                                  })${
                                     cell.workedHours != null
                                       ? ` · ${cell.workedHours}h thực làm`
                                       : ""
@@ -654,10 +1002,16 @@ export default function AdminMonthlyMatrixPage() {
                                       ? ` · Thiếu giờ tối thiểu -> tính ${cell.effectiveWorkDays} công`
                                       : ""
                                   }`
-                                : `Bấm để chấm ngày ${month}-${d}`
+                                : isFutureCell
+                                  ? `Ngày tương lai ${month}-${d} — chỉ cho nhập trước P / KL`
+                                  : `Bấm để chấm ngày ${month}-${d}`
                             }
                             className={`cursor-pointer border-r border-slate-100 px-1 py-1.5 text-center transition hover:bg-brand-50 ${
-                              cell?.insufficientHours ? "bg-rose-50/70" : ""
+                              cell?.insufficientHours
+                                ? "bg-rose-50/70"
+                                : isFutureCell && !cell
+                                  ? "bg-slate-100/50"
+                                  : ""
                             }`}
                           >
                             {cell ? (
@@ -719,9 +1073,229 @@ export default function AdminMonthlyMatrixPage() {
       <EditAttendanceModal
         target={editTarget}
         branches={branches}
+        currentAdmin={currentAdmin}
         onClose={() => setEditTarget(null)}
         onSaved={fetchReport}
       />
+
+      {/* Monthly Payroll Adjustments Modal (Allowances, Advance, Debt) */}
+      {adjRow && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  Phụ cấp &amp; Khấu trừ tháng {month}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {adjRow.empCode} · {adjRow.fullName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAdjRow(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveAdjustment} className="space-y-3 p-6 text-sm">
+              <div className="text-xs font-bold uppercase text-brand-800">Các khoản phụ cấp (+)</div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Tiền trách nhiệm (VNĐ)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={50000}
+                    value={adjForm.responsibilityAllowance}
+                    onChange={(e) => setAdjForm({ ...adjForm, responsibilityAllowance: Number(e.target.value) })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Điện thoại (VNĐ)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={50000}
+                    value={adjForm.phoneAllowance}
+                    onChange={(e) => setAdjForm({ ...adjForm, phoneAllowance: Number(e.target.value) })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Tăng ca chạy xe (VNĐ)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={50000}
+                    value={adjForm.truckOtAllowance}
+                    onChange={(e) => setAdjForm({ ...adjForm, truckOtAllowance: Number(e.target.value) })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Số tua pass xe (15k/tua)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={adjForm.passTripCount}
+                    onChange={(e) => setAdjForm({ ...adjForm, passTripCount: Number(e.target.value) })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 text-xs font-bold uppercase text-rose-700">Các khoản tạm ứng &amp; trừ nợ (-)</div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Tạm ứng lương</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={100000}
+                    value={adjForm.salaryAdvance}
+                    onChange={(e) => setAdjForm({ ...adjForm, salaryAdvance: Number(e.target.value) })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Nợ cũ CTY</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={100000}
+                    value={adjForm.previousDebt}
+                    onChange={(e) => setAdjForm({ ...adjForm, previousDebt: Number(e.target.value) })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Trừ nợ tháng này</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={100000}
+                    value={adjForm.debtDeduction}
+                    onChange={(e) => setAdjForm({ ...adjForm, debtDeduction: Number(e.target.value) })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Ghi chú bảng lương</label>
+                <input
+                  type="text"
+                  value={adjForm.note}
+                  onChange={(e) => setAdjForm({ ...adjForm, note: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setAdjRow(null)}
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={adjSaving}
+                  className="rounded-lg bg-brand-800 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-900 disabled:opacity-50"
+                >
+                  {adjSaving ? "Đang lưu..." : "Lưu điều chỉnh"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Lock / Unlock Payroll Period Modal */}
+      {lockModalAction && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  {lockModalAction === "LOCK"
+                    ? `Chốt & Khóa kỳ công tháng ${month}`
+                    : `Mở khóa kỳ công tháng ${month}`}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {lockModalAction === "LOCK"
+                    ? "Sau khi khóa, không thể chấm mới, chỉnh sửa hay xóa công trong tháng này."
+                    : "Bắt buộc ghi rõ lý do mở khóa để lưu vết đối chiếu."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLockModalAction(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleLockSubmit} className="space-y-4 p-6">
+              {lockError && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                  {lockError}
+                </div>
+              )}
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  {lockModalAction === "LOCK" ? "Ghi chú chốt công" : "Lý do mở khóa *"}{" "}
+                </label>
+                <input
+                  type="text"
+                  required={lockModalAction === "UNLOCK"}
+                  value={lockReason}
+                  onChange={(e) => setLockReason(e.target.value)}
+                  placeholder={
+                    lockModalAction === "LOCK"
+                      ? "VD: Kế toán đã chốt bảng lương tháng..."
+                      : "VD: Điều chỉnh thiếu 1 ngày phép đã duyệt cho NV-002..."
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-700 focus:outline-none"
+                />
+              </div>
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setLockModalAction(null)}
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={lockSubmitting}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${
+                    lockModalAction === "LOCK"
+                      ? "bg-rose-700 hover:bg-rose-800"
+                      : "bg-amber-600 hover:bg-amber-700"
+                  }`}
+                >
+                  {lockModalAction === "LOCK" ? (
+                    <Lock className="h-4 w-4" />
+                  ) : (
+                    <Unlock className="h-4 w-4" />
+                  )}
+                  {lockSubmitting
+                    ? "Đang xử lý..."
+                    : lockModalAction === "LOCK"
+                      ? "Xác nhận khóa tháng"
+                      : "Xác nhận mở khóa"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

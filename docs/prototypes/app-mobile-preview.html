@@ -1,0 +1,1212 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prototype App Nhân Viên — Đất Lành Nông Thịnh</title>
+  <style>
+    :root {
+      --green-900: #14532d;
+      --green-800: #166534;
+      --green-700: #15803d;
+      --green-100: #dcfce7;
+      --green-50: #f0fdf4;
+      --slate-900: #0f172a;
+      --slate-700: #334155;
+      --slate-500: #64748b;
+      --slate-300: #cbd5e1;
+      --slate-200: #e2e8f0;
+      --slate-100: #f1f5f9;
+      --slate-50: #f8fafc;
+      --amber-600: #d97706;
+      --amber-100: #fef3c7;
+      --rose-700: #be123c;
+      --rose-100: #ffe4e6;
+      --sky-700: #0369a1;
+      --sky-100: #e0f2fe;
+      --violet-700: #6d28d9;
+      --violet-100: #ede9fe;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    body {
+      background: linear-gradient(135deg, #0f172a 0%, #14532d 100%);
+      min-height: 100vh;
+      display: flex;
+      gap: 28px;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      color: var(--slate-900);
+    }
+
+    /* Left control panel for preview scenarios */
+    .preview-panel {
+      width: 320px;
+      background: rgba(255, 255, 255, 0.96);
+      border-radius: 24px;
+      padding: 22px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.4);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .preview-panel h1 { font-size: 18px; color: var(--green-900); }
+    .preview-panel p { font-size: 12.5px; color: var(--slate-500); line-height: 1.5; }
+    .scenario-box {
+      background: var(--slate-50);
+      border: 1px solid var(--slate-200);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .scenario-title { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--slate-500); }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--slate-700);
+      cursor: pointer;
+    }
+    .toggle-row input { width: 17px; height: 17px; accent-color: var(--green-800); cursor: pointer; }
+    .feature-pill-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--green-100);
+      color: var(--green-800);
+    }
+    .pill.new { background: var(--amber-100); color: #92400e; }
+
+    /* Phone Shell */
+    .phone-frame {
+      width: 400px;
+      height: 820px;
+      background: var(--slate-50);
+      border-radius: 44px;
+      border: 10px solid #0b1220;
+      box-shadow: 0 30px 60px rgba(0, 0, 0, 0.5);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .status-bar {
+      background: var(--green-900);
+      color: #fff;
+      padding: 10px 20px 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .status-badges { display: flex; gap: 6px; align-items: center; font-size: 11px; }
+    .offline-pill {
+      background: #ef4444;
+      color: #fff;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      display: none;
+    }
+    .offline-pill.show { display: inline-block; }
+
+    /* Push notification toast inside phone */
+    .push-banner {
+      position: absolute;
+      top: 38px;
+      left: 12px;
+      right: 12px;
+      z-index: 40;
+      background: #0f172a;
+      color: #fff;
+      padding: 12px 14px;
+      border-radius: 18px;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.35);
+      display: none;
+      gap: 10px;
+      align-items: flex-start;
+      animation: slideDown .25s ease;
+    }
+    .push-banner.show { display: flex; }
+    @keyframes slideDown { from { transform: translateY(-20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .push-icon { width: 32px; height: 32px; border-radius: 10px; background: var(--green-700); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 16px; }
+
+    /* Scrollable App Content */
+    .app-body {
+      flex: 1;
+      overflow-y: auto;
+      padding-bottom: 16px;
+    }
+    .app-body::-webkit-scrollbar { width: 4px; }
+    .app-body::-webkit-scrollbar-thumb { background: var(--slate-300); border-radius: 4px; }
+
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    /* Home Header */
+    .hero {
+      background: linear-gradient(180deg, var(--green-900) 0%, var(--green-800) 100%);
+      color: #fff;
+      padding: 12px 16px 24px;
+      border-radius: 0 0 28px 28px;
+    }
+    .user-row { display: flex; align-items: center; gap: 11px; }
+    .avatar {
+      width: 42px; height: 42px; border-radius: 14px;
+      background: rgba(255,255,255,0.2);
+      border: 1px solid rgba(255,255,255,0.3);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 16px;
+    }
+    .branch-box {
+      margin-top: 12px;
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 16px;
+      padding: 9px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .clock-big {
+      text-align: center;
+      margin-top: 14px;
+      font-size: 34px;
+      font-weight: 800;
+      letter-spacing: 2px;
+    }
+    .date-sub { text-align: center; font-size: 12px; color: #bbf7d0; margin-top: 2px; }
+
+    .pad { padding: 12px 14px 0; }
+    .card {
+      background: #fff;
+      border-radius: 18px;
+      border: 1px solid var(--slate-200);
+      padding: 13px 14px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+      margin-bottom: 12px;
+    }
+    .gps-row { display: flex; align-items: center; gap: 10px; }
+    .icon-box {
+      width: 38px; height: 38px; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; flex-shrink: 0;
+    }
+    .badge-btn {
+      border: none;
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .badge-ok { background: var(--green-100); color: var(--green-800); }
+    .badge-warn { background: var(--amber-100); color: #92400e; }
+    .badge-err { background: var(--rose-100); color: var(--rose-700); }
+
+    /* Big Fingerprint Checkin Button */
+    .checkin-wrap { display: flex; justify-content: center; margin: 14px 0 16px; }
+    .checkin-btn {
+      width: 164px; height: 164px;
+      border-radius: 50%;
+      border: 6px solid #fff;
+      background: linear-gradient(180deg, #15803d 0%, #14532d 100%);
+      color: #fff;
+      cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 4px;
+      box-shadow: 0 14px 28px rgba(22, 101, 52, 0.35);
+      transition: transform .15s ease;
+    }
+    .checkin-btn:active { transform: scale(0.96); }
+    .checkin-btn.checkout {
+      background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+      box-shadow: 0 14px 28px rgba(217, 119, 6, 0.35);
+    }
+    .checkin-btn.done {
+      background: linear-gradient(180deg, #16a34a 0%, #166534 100%);
+      opacity: .92;
+    }
+    .checkin-btn .label { font-size: 14px; font-weight: 800; line-height: 1.2; text-align: center; }
+    .checkin-btn .sub { font-size: 10.5px; opacity: .85; }
+
+    .time-grid { display: grid; grid-template-columns: 1fr 1fr; text-align: center; }
+    .time-grid > div:first-child { border-right: 1px solid var(--slate-200); }
+    .time-val { font-size: 21px; font-weight: 800; margin: 3px 0; }
+    .time-lbl { font-size: 10px; font-weight: 800; color: var(--slate-500); letter-spacing: .04em; }
+
+    .quick-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    .quick-tile {
+      background: #fff; border: 1px solid var(--slate-200); border-radius: 14px;
+      padding: 10px 4px; text-align: center; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 5px;
+    }
+    .quick-tile:hover { border-color: var(--green-700); }
+    .quick-tile span { font-size: 10.5px; font-weight: 700; color: var(--slate-700); }
+
+    /* News Banner */
+    .news-strip {
+      background: linear-gradient(90deg, #eff6ff, #f0fdf4);
+      border: 1px solid #bfdbfe;
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-size: 12px;
+      display: flex; gap: 8px; align-items: center;
+      margin-bottom: 12px;
+      cursor: pointer;
+    }
+
+    /* Section Header */
+    .sec-header {
+      background: var(--green-800);
+      color: #fff;
+      padding: 14px 16px;
+      font-size: 16px;
+      font-weight: 800;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .sec-sub { font-size: 11px; font-weight: 500; color: #bbf7d0; margin-top: 2px; }
+
+    /* Form Controls */
+    .chip-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .chip {
+      border: 1px solid var(--slate-300);
+      background: #fff;
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--slate-700);
+      cursor: pointer;
+    }
+    .chip.active { background: var(--green-800); color: #fff; border-color: var(--green-800); }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 11.5px; font-weight: 700; color: var(--slate-700); margin-bottom: 4px; }
+    .field input, .field select, .field textarea {
+      width: 100%; border: 1px solid var(--slate-300); border-radius: 10px;
+      padding: 8px 10px; font-size: 12.5px; outline: none; background: #fff;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--green-800); }
+    .btn-primary {
+      width: 100%; border: none; border-radius: 12px; padding: 11px;
+      background: var(--green-800); color: #fff; font-size: 13px; font-weight: 800; cursor: pointer;
+    }
+    .btn-primary:hover { background: var(--green-900); }
+    .btn-outline {
+      width: 100%; border: 1px solid var(--rose-700); border-radius: 12px; padding: 10px;
+      background: #fff; color: var(--rose-700); font-size: 12.5px; font-weight: 800; cursor: pointer;
+    }
+
+    /* Request / History List */
+    .req-item {
+      border: 1px solid var(--slate-200); border-radius: 14px; padding: 11px 12px;
+      background: #fff; margin-bottom: 8px;
+    }
+    .req-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .status-tag { font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px; }
+    .st-pending { background: var(--amber-100); color: #92400e; }
+    .st-ok { background: var(--green-100); color: var(--green-800); }
+    .st-rej { background: var(--rose-100); color: var(--rose-700); }
+
+    /* Payslip rows */
+    .pay-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 4px; font-size: 12.5px; border-bottom: 1px dashed var(--slate-200); border-radius: 8px; }
+    .pay-row.clickable { cursor: pointer; transition: background .15s; }
+    .pay-row.clickable:hover { background: var(--slate-50); }
+    .pay-row:last-child { border-bottom: none; }
+    .pay-caret { font-size: 10px; color: var(--slate-500); margin-left: 5px; display: inline-block; transition: transform .15s; }
+    .pay-row.open .pay-caret { transform: rotate(90deg); color: var(--green-800); }
+    .pay-detail {
+      display: none;
+      background: var(--slate-50);
+      border: 1px solid var(--slate-200);
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin: 4px 0 8px;
+      font-size: 11px;
+      color: var(--slate-700);
+    }
+    .pay-detail.open { display: block; }
+    .pay-detail-line { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dotted var(--slate-200); }
+    .pay-detail-line:last-child { border-bottom: none; }
+    .day-pay-card {
+      border: 1px solid var(--slate-200); border-radius: 13px; padding: 9px 11px;
+      background: #fff; margin-bottom: 7px;
+    }
+    .day-pay-card.early { border-color: #bae6fd; background: #f0f9ff; }
+    .day-pay-card.late { border-color: #fde68a; background: #fffbeb; }
+    .day-pay-card.absent { border-color: #fecdd3; background: #fff1f2; }
+    .day-money-pill {
+      display: inline-block; margin-top: 5px; font-size: 10.5px; font-weight: 800;
+      padding: 3px 8px; border-radius: 8px; background: var(--green-50); color: var(--green-900);
+    }
+    .day-money-pill.neg { background: var(--rose-100); color: var(--rose-700); }
+    .report-day-btn {
+      border: none; background: transparent; color: var(--rose-700); font-size: 10.5px;
+      font-weight: 700; cursor: pointer; text-decoration: underline; padding: 2px 0;
+    }
+    .pay-plus { color: var(--green-800); font-weight: 700; }
+    .pay-minus { color: var(--rose-700); font-weight: 700; }
+    .pay-total {
+      background: var(--green-50); border: 1px solid #bbf7d0; border-radius: 14px;
+      padding: 12px; margin-top: 10px; display: flex; justify-content: space-between; align-items: center;
+    }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      background: #fff;
+      border-top: 1px solid var(--slate-200);
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      padding: 6px 4px 10px;
+      flex-shrink: 0;
+    }
+    .nav-btn {
+      border: none; background: transparent; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      color: var(--slate-500); font-size: 10px; font-weight: 700; padding: 4px 2px;
+      position: relative;
+    }
+    .nav-btn.active { color: var(--green-800); }
+    .nav-btn .ico { font-size: 18px; }
+    .nav-dot {
+      position: absolute; top: 2px; right: 16px;
+      width: 8px; height: 8px; border-radius: 50%; background: #ef4444;
+    }
+
+    .toast-inline {
+      display: none; padding: 10px 12px; border-radius: 12px; font-size: 12px; font-weight: 700; margin-bottom: 10px;
+    }
+    .toast-inline.show { display: block; }
+    .toast-ok { background: var(--green-100); color: var(--green-900); border: 1px solid #86efac; }
+    .toast-err { background: var(--rose-100); color: var(--rose-700); border: 1px solid #fda4af; }
+
+    @media (max-width: 860px) {
+      body { flex-direction: column; padding: 12px; }
+      .preview-panel { width: 100%; max-width: 400px; }
+      .phone-frame { width: 100%; max-width: 400px; height: 780px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Side Preview Control Panel -->
+  <aside class="preview-panel">
+    <div>
+      <div class="pill new" style="display:inline-block;margin-bottom:8px;">PROTOTYPE APP NHÂN VIÊN</div>
+      <h1>App Chấm Công Nông Thịnh</h1>
+      <p style="margin-top:6px;">Bản thiết kế tương tác đầy đủ các tính năng thực tế doanh nghiệp đang dùng. Bạn có thể bấm trực tiếp trên màn hình điện thoại bên cạnh để trải nghiệm.</p>
+    </div>
+
+    <div class="scenario-box">
+      <div class="scenario-title">Giả lập tình huống thực tế</div>
+      <label class="toggle-row">
+        <span>📡 Mất mạng (Offline Sync)</span>
+        <input type="checkbox" id="simOffline" onchange="toggleOffline()" />
+      </label>
+      <label class="toggle-row">
+        <span>🚫 Giả lập bật Fake GPS</span>
+        <input type="checkbox" id="simFakeGps" onchange="toggleFakeGps()" />
+      </label>
+      <label class="toggle-row">
+        <span>⚡ Chấm vào–ra ngay (< 3.5h)</span>
+        <input type="checkbox" id="simShortShift" />
+      </label>
+      <label class="toggle-row">
+        <span>🔔 Hiện nhắc chấm ra (17:05)</span>
+        <input type="checkbox" id="simPush" onchange="togglePush()" />
+      </label>
+      <div class="field" style="margin:2px 0 0;">
+        <label style="color:#cbd5e1;font-size:11px;">👤 Đổi tài khoản xem thử</label>
+        <select id="simAccount" onchange="switchAppAccount()" style="background:rgba(15,23,42,0.7);color:#f8fafc;border-color:rgba(255,255,255,0.2);font-size:12px;">
+          <option value="NV-001">NV-001 · Trần Thị Lan Anh (VP)</option>
+          <option value="KT-001">KT-001 · Phạm Ngọc Hân (Kế toán)</option>
+          <option value="TX-001">TX-001 · Võ Văn Hùng (Tài xế)</option>
+        </select>
+      </div>
+      <button class="btn-primary" style="margin-top:4px;font-size:12px;padding:9px;" onclick="resetDemo()">↺ Đặt lại phiên chấm công hôm nay</button>
+      <button class="btn-primary" style="background:#0369a1;font-size:12px;padding:9px;" onclick="switchTab('payslip')">💰 Mở thẳng Phiếu lương chi tiết từng ngày →</button>
+      <button class="btn-primary" style="background:#6d28d9;font-size:12px;padding:9px;" onclick="openRegisterPreview()">📲 Xem thử luồng Đăng ký SĐT chờ duyệt</button>
+    </div>
+
+    <div class="scenario-box">
+      <div class="scenario-title">5 tính năng nổi bật trong bản mẫu</div>
+      <div class="feature-pill-list">
+        <span class="pill">GPS Vào & Ra + Anti Fake GPS</span>
+        <span class="pill new">⭐ Nhắc chấm công tự động</span>
+        <span class="pill new">⭐ Chấm công Offline tự đồng bộ</span>
+        <span class="pill new">⭐ Đơn từ (Phép/OT/Giải trình/Ứng)</span>
+        <span class="pill new">⭐ Xác nhận Phiếu lương tháng</span>
+        <span class="pill new">⭐ Bảng tin nội bộ công ty</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Mobile Phone Mockup -->
+  <main class="phone-frame">
+    <div class="status-bar">
+      <span id="topClock">08:06</span>
+      <div class="status-badges">
+        <span id="offlinePill" class="offline-pill">OFFLINE · 1 chờ đồng bộ</span>
+        <span>5G</span>
+        <span>🔋 92%</span>
+      </div>
+    </div>
+
+    <!-- Push Notification Overlay -->
+    <div id="pushBanner" class="push-banner">
+      <div class="push-icon">🔔</div>
+      <div style="flex:1;">
+        <div style="font-size:12px;font-weight:800;">Nhắc chấm công RA CA (17:05)</div>
+        <div style="font-size:11px;color:#cbd5e1;margin-top:2px;">Bạn chưa chấm công ra hôm nay. Vui lòng chấm ra tại chi nhánh trước khi về!</div>
+      </div>
+      <button onclick="document.getElementById('pushBanner').classList.remove('show');document.getElementById('simPush').checked=false;" style="background:none;border:none;color:#94a3b8;font-size:15px;cursor:pointer;">✕</button>
+    </div>
+
+    <div class="app-body">
+      <!-- TAB 1: CHECK-IN / CHECK-OUT -->
+      <section id="tab-home" class="tab-pane active">
+        <div class="hero">
+          <div class="user-row">
+            <div class="avatar" id="heroAvatar">LA</div>
+            <div style="flex:1;">
+              <div style="font-size:11px;color:#d1fae5;">Xin chào, chúc ngày làm việc hiệu quả!</div>
+              <div style="font-size:15.5px;font-weight:800;" id="heroName">Trần Thị Lan Anh</div>
+              <div style="font-size:11px;color:#bbf7d0;" id="heroMeta">NV-001 · Văn phòng &amp; XNK · Ca 07:00–17:00</div>
+            </div>
+          </div>
+
+          <div class="branch-box">
+            <div>
+              <div style="font-size:9.5px;color:#bbf7d0;font-weight:700;">CHI NHÁNH CHẤM CÔNG</div>
+              <div style="font-size:13.5px;font-weight:800;" id="branchLabel">VP Thủ Đức</div>
+            </div>
+            <select onchange="document.getElementById('branchLabel').textContent=this.value" style="background:rgba(255,255,255,0.2);color:#fff;border:none;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:700;outline:none;">
+              <option value="VP Thủ Đức" style="color:#0f172a;">VP Thủ Đức</option>
+              <option value="Xưởng 1 – Củ Chi" style="color:#0f172a;">Xưởng 1 – Củ Chi</option>
+              <option value="Xưởng 2 – Bình Chánh" style="color:#0f172a;">Xưởng 2 – Bình Chánh</option>
+            </select>
+          </div>
+
+          <div class="clock-big" id="liveClock">08:06:15</div>
+          <div class="date-sub">Thứ Tư, 09/12/2026 · Xác thực GPS cả Vào &amp; Ra</div>
+        </div>
+
+        <div class="pad">
+          <!-- GPS Card -->
+          <div class="card" onclick="refreshGps()" style="cursor:pointer;">
+            <div class="gps-row">
+              <div class="icon-box" id="gpsIconBox" style="background:var(--green-100);color:var(--green-800);">📍</div>
+              <div style="flex:1;min-width:0;">
+                <div style="font-size:12.5px;font-weight:800;" id="gpsTitle">Định vị GPS &amp; IP Văn phòng</div>
+                <div style="font-size:11px;color:var(--slate-500);" id="gpsSub">Hợp lệ • Cách 2m (bán kính 200m)</div>
+                <div style="font-size:10px;color:#94a3b8;font-family:monospace;">10.90392, 107.30677 · Thiết bị đã gắn cố định ✓</div>
+              </div>
+              <button class="badge-btn badge-ok" id="gpsBadge">GPS OK</button>
+            </div>
+          </div>
+
+          <!-- Offline notice -->
+          <div id="offlineBox" class="toast-inline toast-err" style="background:#fff7ed;color:#9a3412;border-color:#fdba74;">
+            📡 Đang mất mạng — Chấm công sẽ lưu tạm thời gian + GPS trên máy và tự động đồng bộ khi có 4G/Wi-Fi.
+          </div>
+
+          <!-- Action feedback -->
+          <div id="homeFeedback" class="toast-inline"></div>
+
+          <!-- Big Check-in / Check-out Button -->
+          <div class="checkin-wrap">
+            <button id="mainCheckBtn" class="checkin-btn" onclick="handleMainCheck()">
+              <div style="font-size:38px;" id="mainBtnIcon">☝️</div>
+              <div class="label" id="mainBtnText">CHẤM CÔNG<br/>VÀO CA</div>
+              <div class="sub" id="mainBtnSub">Xác thực GPS 1 chạm</div>
+            </button>
+          </div>
+
+          <!-- Today Check-in/out times -->
+          <div class="card">
+            <div class="time-grid">
+              <div>
+                <div class="time-lbl">GIỜ VÀO (GPS ✓)</div>
+                <div class="time-val" id="inTimeVal">--:--</div>
+                <div style="font-size:11px;color:var(--slate-500);" id="inStatusVal">Chưa chấm</div>
+              </div>
+              <div>
+                <div class="time-lbl">GIỜ RA (GPS ✓)</div>
+                <div class="time-val" id="outTimeVal">--:--</div>
+                <div style="font-size:11px;color:var(--slate-500);" id="outStatusVal">Chưa chấm</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Tiles -->
+          <div class="quick-grid">
+            <div class="quick-tile" onclick="showHomeToast('📸 Đã bật Live Camera (đóng dấu giờ & tọa độ tự động)', true)">
+              <div style="font-size:20px;">📷</div>
+              <span>Selfie ca</span>
+            </div>
+            <div class="quick-tile" onclick="switchTab('requests')">
+              <div style="font-size:20px;">📝</div>
+              <span>Gửi đơn</span>
+            </div>
+            <div class="quick-tile" onclick="switchTab('payslip')">
+              <div style="font-size:20px;">💰</div>
+              <span>Phiếu lương</span>
+            </div>
+            <div class="quick-tile" onclick="switchTab('news')">
+              <div style="font-size:20px;">📢</div>
+              <span>Bảng tin</span>
+            </div>
+          </div>
+
+          <!-- Company News Strip -->
+          <div class="news-strip" onclick="switchTab('news')">
+            <span style="font-size:18px;">📌</span>
+            <div style="flex:1;">
+              <div style="font-weight:800;color:var(--green-900);font-size:11.5px;">Thông báo mới từ Công ty</div>
+              <div style="color:var(--slate-700);font-size:11px;">Đã phát Phiếu lương tháng 11 — Vui lòng xác nhận trước 17h ngày 05!</div>
+            </div>
+            <span style="color:var(--slate-500);font-weight:800;">›</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: REQUESTS (ĐƠN TỪ) -->
+      <section id="tab-requests" class="tab-pane">
+        <div class="sec-header">
+          <div>
+            <div>Đơn từ &amp; Phê duyệt</div>
+            <div class="sec-sub">Nghỉ phép · Giải trình · Tăng ca OT · Ứng lương</div>
+          </div>
+          <span class="badge-btn" style="background:rgba(255,255,255,0.2);color:#fff;">Phép: 8.5/12</span>
+        </div>
+
+        <div class="pad">
+          <div id="reqFeedback" class="toast-inline toast-ok"></div>
+
+          <div class="card">
+            <div style="font-size:13px;font-weight:800;margin-bottom:8px;">Tạo đơn mới</div>
+            <div class="chip-row" id="reqTypeChips">
+              <button class="chip active" onclick="selectReqType('LEAVE', this)">Nghỉ phép (P/KL)</button>
+              <button class="chip" onclick="selectReqType('EXPLAIN', this)">Giải trình công</button>
+              <button class="chip" onclick="selectReqType('OT', this)">Đăng ký OT</button>
+              <button class="chip" onclick="selectReqType('ADVANCE', this)">Tạm ứng lương</button>
+            </div>
+
+            <div class="field">
+              <label id="reqDateLbl">Ngày áp dụng</label>
+              <input type="date" id="reqDate" value="2026-12-12" />
+            </div>
+
+            <div class="field" id="reqExtraWrap">
+              <label id="reqExtraLbl">Loại nghỉ</label>
+              <select id="reqExtra">
+                <option value="Nghỉ phép năm (P - Hưởng lương)">Nghỉ phép năm (P - Hưởng lương)</option>
+                <option value="Nghỉ không lương (KL)">Nghỉ không lương (KL)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label>Lý do / Chi tiết</label>
+              <textarea id="reqReason" rows="2" placeholder="Nhập lý do gửi Quản lý & HR duyệt..."></textarea>
+            </div>
+
+            <button class="btn-primary" onclick="submitRequest()">Gửi đơn duyệt ngay</button>
+          </div>
+
+          <div style="font-size:12px;font-weight:800;color:var(--slate-500);margin:10px 2px 8px;">ĐƠN CỦA TÔI GẦN ĐÂY</div>
+          <div id="reqList">
+            <div class="req-item">
+              <div class="req-top">
+                <strong style="font-size:12.5px;">⏱ Đăng ký OT (+2.5 giờ)</strong>
+                <span class="status-tag st-ok">Đã duyệt</span>
+              </div>
+              <div style="font-size:11px;color:var(--slate-500);margin-top:4px;">Ngày 07/12/2026 · Xử lý đơn hàng xuất khẩu gấp · Duyệt bởi Nguyễn Minh Quản Trị</div>
+            </div>
+            <div class="req-item">
+              <div class="req-top">
+                <strong style="font-size:12.5px;">🛠 Giải trình quên chấm ra</strong>
+                <span class="status-tag st-pending">Chờ duyệt</span>
+              </div>
+              <div style="font-size:11px;color:var(--slate-500);margin-top:4px;">Ngày 08/12/2026 · 17:05 điện thoại hết pin, có ảnh tại văn phòng</div>
+            </div>
+            <div class="req-item">
+              <div class="req-top">
+                <strong style="font-size:12.5px;">💵 Tạm ứng lương (2.000.000 ₫)</strong>
+                <span class="status-tag st-ok">Đã chi</span>
+              </div>
+              <div style="font-size:11px;color:var(--slate-500);margin-top:4px;">Kỳ công 11/2026 · Tự động trừ vào bảng lương tháng 11</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: HISTORY -->
+      <section id="tab-history" class="tab-pane">
+        <div class="sec-header">
+          <div>
+            <div>Bảng công cá nhân</div>
+            <div class="sec-sub">Tháng 11/2026 · Chuẩn công thức Nông Thịnh</div>
+          </div>
+        </div>
+        <div class="pad">
+          <div id="histSyncBanner" class="toast-inline toast-ok" style="font-size:11.5px;"></div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;">
+            <div class="card" style="text-align:center;margin:0;padding:10px;">
+              <div style="font-size:10.5px;color:var(--slate-500);">Ngày công</div>
+              <div style="font-size:18px;font-weight:800;color:var(--green-800);" id="histWorkDays">21.5</div>
+            </div>
+            <div class="card" style="text-align:center;margin:0;padding:10px;">
+              <div style="font-size:10.5px;color:var(--slate-500);">Tổng OT</div>
+              <div style="font-size:18px;font-weight:800;color:var(--sky-700);">14.5h</div>
+            </div>
+            <div class="card" style="text-align:center;margin:0;padding:10px;">
+              <div style="font-size:10.5px;color:var(--slate-500);">Thứ 2 (+50k)</div>
+              <div style="font-size:18px;font-weight:800;color:var(--amber-600);">4 ngày</div>
+            </div>
+          </div>
+
+          <div id="todayHistorySlot"></div>
+
+          <div class="req-item">
+            <div class="req-top">
+              <strong style="font-size:12.5px;">Thứ 2 · 23/11/2026</strong>
+              <span class="status-tag st-ok">X6 · +50k T2</span>
+            </div>
+            <div style="font-size:11.5px;color:var(--slate-700);margin-top:4px;">Vào: <strong>06:55</strong> (GPS) · Ra: <strong>19:00</strong> (GPS) · OT: <strong>2h</strong></div>
+          </div>
+          <div class="req-item" style="border-color:#fca5a5;background:#fff1f2;">
+            <div class="req-top">
+              <strong style="font-size:12.5px;">Thứ 3 · 24/11/2026</strong>
+              <span class="status-tag st-rej">Thiếu chấm ra (0 công)</span>
+            </div>
+            <div style="font-size:11.5px;color:var(--rose-700);margin-top:4px;">Vào: 07:02 · Ra: --:--</div>
+            <button onclick="switchTab('requests')" style="margin-top:6px;border:none;background:var(--rose-700);color:#fff;padding:5px 10px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;">Gửi đơn giải trình ngay →</button>
+          </div>
+          <div class="req-item">
+            <div class="req-top">
+              <strong style="font-size:12.5px;">Thứ 5 · 26/11/2026</strong>
+              <span class="status-tag" style="background:var(--sky-100);color:var(--sky-700);">X/2 · Nửa công</span>
+            </div>
+            <div style="font-size:11.5px;color:var(--slate-700);margin-top:4px;">Vào: 07:00 · Ra: 11:30 · Xin về sớm có duyệt</div>
+          </div>
+          <div class="req-item">
+            <div class="req-top">
+              <strong style="font-size:12.5px;">Thứ 2 · 30/11/2026</strong>
+              <span class="status-tag st-rej">NL6 · -100k nghỉ T2</span>
+            </div>
+            <div style="font-size:11.5px;color:var(--slate-500);margin-top:4px;">Nghỉ không lương ngày thứ 2</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: PAYSLIP & CONFIRMATION -->
+      <section id="tab-payslip" class="tab-pane">
+        <div class="sec-header">
+          <div>
+            <div>Phiếu lương tháng 11/2026</div>
+            <div class="sec-sub">Khớp 100% bảng thanh toán lương công ty</div>
+          </div>
+          <span class="badge-btn" id="payslipStateBadge" style="background:var(--amber-100);color:#92400e;">Chờ xác nhận</span>
+        </div>
+
+        <div class="pad">
+          <div id="payslipFeedback" class="toast-inline toast-ok"></div>
+
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <div style="font-size:12px;font-weight:800;color:var(--green-800);">CÁC KHOẢN THU NHẬP (+)</div>
+              <span style="font-size:10px;color:var(--slate-500);">Bấm vào từng dòng để xem chi tiết ngày ▸</span>
+            </div>
+
+            <div class="pay-row clickable" onclick="togglePayDetail('det-work', this)">
+              <span>(1) Ngày công (21.5 × 400.000đ) <span class="pay-caret">▸</span></span>
+              <strong>8.600.000 ₫</strong>
+            </div>
+            <div id="det-work" class="pay-detail">
+              <div class="pay-detail-line"><span>✓ 20 ngày làm đủ công (07:00–17:00)</span><strong>20 công (8.000.000đ)</strong></div>
+              <div class="pay-detail-line"><span>⏱ 12/11 (Thứ 5) · Đi trễ 14p (vào 07:24 · T)</span><strong>1 công (400.000đ)</strong></div>
+              <div class="pay-detail-line" style="color:#0369a1;"><span>↩ 26/11 (Thứ 5) · Về sớm 11:30 (X/2)</span><strong>0.5 công (200.000đ)</strong></div>
+            </div>
+
+            <div class="pay-row"><span>(2) Làm ngày lễ X2 (0 ngày)</span><span>0 ₫</span></div>
+
+            <div class="pay-row clickable" onclick="togglePayDetail('det-ot', this)">
+              <span>(3) Tăng ca (14.5h × 60.000đ/h) <span class="pay-caret">▸</span></span>
+              <span class="pay-plus">+870.000 ₫</span>
+            </div>
+            <div id="det-ot" class="pay-detail">
+              <div class="pay-detail-line"><span>Thứ 2 · 02/11 (17:00–19:00)</span><strong>+2.0h (120.000đ)</strong></div>
+              <div class="pay-detail-line"><span>Thứ 3 · 03/11 (17:00–19:00)</span><strong>+2.0h (120.000đ)</strong></div>
+              <div class="pay-detail-line"><span>Thứ 4 · 04/11 (17:00–19:00)</span><strong>+2.0h (120.000đ)</strong></div>
+              <div class="pay-detail-line"><span>Thứ 5 · 05/11 (17:00–19:30)</span><strong>+2.5h (150.000đ)</strong></div>
+              <div class="pay-detail-line"><span>Thứ 2 · 09/11 (17:00–19:00)</span><strong>+2.0h (120.000đ)</strong></div>
+              <div class="pay-detail-line"><span>Thứ 2 · 16/11 (17:00–19:00)</span><strong>+2.0h (120.000đ)</strong></div>
+              <div class="pay-detail-line"><span>Thứ 2 · 23/11 (17:00–19:00)</span><strong>+2.0h (120.000đ)</strong></div>
+            </div>
+
+            <div class="pay-row"><span>(4a) Phụ cấp trách nhiệm</span><span class="pay-plus">+1.000.000 ₫</span></div>
+
+            <div class="pay-row clickable" onclick="togglePayDetail('det-mon-ok', this)">
+              <span>(4b) Thưởng đi làm Thứ 2 (4 × 50k) <span class="pay-caret">▸</span></span>
+              <span class="pay-plus">+200.000 ₫</span>
+            </div>
+            <div id="det-mon-ok" class="pay-detail">
+              <div class="pay-detail-line"><span>Thứ 2 · 02/11/2026 (X6 · Đủ công)</span><strong>+50.000đ</strong></div>
+              <div class="pay-detail-line"><span>Thứ 2 · 09/11/2026 (X6 · Đủ công)</span><strong>+50.000đ</strong></div>
+              <div class="pay-detail-line"><span>Thứ 2 · 16/11/2026 (X6 · Đủ công)</span><strong>+50.000đ</strong></div>
+              <div class="pay-detail-line"><span>Thứ 2 · 23/11/2026 (X6 · Đủ công)</span><strong>+50.000đ</strong></div>
+            </div>
+
+            <div style="font-size:12px;font-weight:800;color:var(--rose-700);margin:12px 0 6px;">CÁC KHOẢN KHẤU TRỪ (-)</div>
+            <div class="pay-row"><span>(5a) Lương tạm ứng</span><span class="pay-minus">-2.000.000 ₫</span></div>
+
+            <div class="pay-row clickable" onclick="togglePayDetail('det-mon-abs', this)">
+              <span>(5b) Phạt nghỉ Thứ 2 (1 × 100k) <span class="pay-caret">▸</span></span>
+              <span class="pay-minus">-100.000 ₫</span>
+            </div>
+            <div id="det-mon-abs" class="pay-detail">
+              <div class="pay-detail-line" style="color:#be123c;"><span>Thứ 2 · 30/11/2026 (NL6 · Nghỉ không lương)</span><strong>-100.000đ</strong></div>
+            </div>
+
+            <div class="pay-row clickable" onclick="togglePayDetail('det-unpaid', this)">
+              <span>(5c) Nghỉ quá 2 ngày/tháng (0 vượt) <span class="pay-caret">▸</span></span>
+              <span>0 ₫</span>
+            </div>
+            <div id="det-unpaid" class="pay-detail">
+              <div class="pay-detail-line"><span>Thứ 5 · 26/11 (Về sớm X/2 · 0.5 ngày)</span><span>0.5 ngày</span></div>
+              <div class="pay-detail-line"><span>Thứ 6 · 27/11 (NL · Nghỉ không lương)</span><span>1.0 ngày</span></div>
+              <div class="pay-detail-line"><span>Tổng nghỉ ngoài T2: 1.5 ngày (≤ 2 ngày nên không bị phạt)</span><strong>0đ</strong></div>
+            </div>
+
+            <div class="pay-row"><span>(5d) BHXH (10.5% × 5.500.000đ)</span><span class="pay-minus">-577.500 ₫</span></div>
+            <div class="pay-row"><span>(5e) Trừ nợ công ty (Nợ cũ 14tr)</span><span class="pay-minus">-2.000.000 ₫</span></div>
+
+            <div class="pay-total">
+              <div>
+                <div style="font-size:11px;color:var(--slate-500);font-weight:700;">LƯƠNG THỰC LÃNH (1+2+3+4-5)</div>
+                <div style="font-size:10.5px;color:var(--slate-500);">Nợ còn lại chuyển tháng 12: <strong>12.000.000 ₫</strong></div>
+              </div>
+              <div style="font-size:20px;font-weight:900;color:var(--green-900);">5.992.500 ₫</div>
+            </div>
+          </div>
+
+          <!-- Day-by-Day Payroll Breakdown inside Payslip -->
+          <div class="card">
+            <div style="font-size:13px;font-weight:800;margin-bottom:4px;">Chi tiết từng ngày tính lương (Tháng 11)</div>
+            <div style="font-size:11px;color:var(--slate-500);margin-bottom:10px;">Xem rõ ngày nào đi làm, ngày nào tăng ca, đi trễ, về sớm hay nghỉ bị trừ.</div>
+            <div class="chip-row" id="payDayFilters">
+              <button class="chip active" onclick="renderPayDays('ALL', this)">Tất cả</button>
+              <button class="chip" onclick="renderPayDays('OT', this)">Có OT (7)</button>
+              <button class="chip" onclick="renderPayDays('EARLY_LATE', this)">Trễ / Về sớm (2)</button>
+              <button class="chip" onclick="renderPayDays('MONDAY', this)">Thứ 2 (5)</button>
+              <button class="chip" onclick="renderPayDays('ABSENT', this)">Nghỉ (2)</button>
+            </div>
+            <div id="payDaysList"></div>
+          </div>
+
+          <div class="card" id="confirmBox">
+            <div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">Xác nhận bảng công &amp; lương trước khi chi</div>
+            <div style="font-size:11.5px;color:var(--slate-500);margin-bottom:10px;">Vui lòng kiểm tra kỹ công, giờ OT và các khoản khấu trừ. Hạn phản hồi trước 17:00 ngày 05/12.</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <button class="btn-primary" onclick="confirmPayslip(true)">✓ Xác nhận đúng</button>
+              <button class="btn-outline" onclick="confirmPayslip(false)">⚠ Báo sai sót</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: NEWS & PROFILE -->
+      <section id="tab-news" class="tab-pane">
+        <div class="sec-header">
+          <div>
+            <div>Bảng tin &amp; Hồ sơ</div>
+            <div class="sec-sub">Thông báo công ty · Thiết bị gắn cố định</div>
+          </div>
+        </div>
+        <div class="pad">
+          <div style="font-size:11.5px;font-weight:800;color:var(--slate-500);margin-bottom:6px;">THÔNG BÁO NỘI BỘ</div>
+          <div class="card">
+            <div class="req-top">
+              <strong style="font-size:12.5px;color:var(--green-900);">📅 Lịch nghỉ Tết Dương Lịch 01/01/2027</strong>
+              <span class="status-tag st-ok">Mới</span>
+            </div>
+            <p style="font-size:11.5px;color:var(--slate-700);margin-top:5px;line-height:1.45;">Toàn công ty nghỉ lễ ngày 01/01. Nhân sự trực kho/vận chuyển đi làm ngày lễ được chấm ký hiệu <strong>L2 (nhân X2 lương ngày)</strong>.</p>
+          </div>
+          <div class="card">
+            <div class="req-top">
+              <strong style="font-size:12.5px;color:var(--slate-900);">🔔 Quy định mới: Chấm công ra bắt buộc GPS</strong>
+              <span class="status-tag" style="background:var(--slate-100);color:var(--slate-700);">09/12</span>
+            </div>
+            <p style="font-size:11.5px;color:var(--slate-700);margin-top:5px;line-height:1.45;">Từ tháng 12/2026, cả Chấm công VÀO và RA đều xác thực GPS tại chi nhánh (hoặc IP mạng văn phòng). Tài xế giao hàng xa cần chụp ảnh thực tế.</p>
+          </div>
+
+          <div style="font-size:11.5px;font-weight:800;color:var(--slate-500);margin:10px 0 6px;">AN TOÀN TÀI KHOẢN &amp; THIẾT BỊ</div>
+          <div class="card">
+            <div class="pay-row"><span>Họ tên / Mã NV</span><strong id="profName">Trần Thị Lan Anh (NV-001)</strong></div>
+            <div class="pay-row"><span>Bộ phận / Chi nhánh</span><strong id="profDept">Văn phòng &amp; XNK · VP Thủ Đức</strong></div>
+            <div class="pay-row"><span>Ca làm việc</span><strong>07:00 – 17:00 (Nghỉ trưa 2h)</strong></div>
+            <div class="pay-row"><span>Đơn giá ngày</span><strong id="profWage" style="color:var(--green-800);">450.000 ₫</strong></div>
+            <div class="pay-row"><span>Thiết bị gắn cố định</span><strong style="color:var(--green-800);">Android · Vivo V2507A ✓</strong></div>
+            <div class="pay-row"><span>Mức đóng BHXH</span><strong>5.500.000 ₫ (10.5%)</strong></div>
+          </div>
+
+          <!-- Register Pending Preview Modal Card -->
+          <div id="regPreviewCard" class="card" style="display:none;border:2px solid #8b5cf6;background:#faf5ff;">
+            <div class="req-top" style="margin-bottom:6px;">
+              <strong style="font-size:12.5px;color:#5b21b6;">📲 Luồng Đăng ký SĐT mới (Chờ HR duyệt)</strong>
+              <button onclick="document.getElementById('regPreviewCard').style.display='none'" style="border:none;background:none;font-weight:800;color:#64748b;cursor:pointer;">✕</button>
+            </div>
+            <div style="font-size:11px;color:#475569;margin-bottom:8px;">Nhân viên mới đăng ký qua OTP sẽ ở trạng thái <strong>PENDING</strong>, chưa vào App cho tới khi HR bấm duyệt trên Web Admin.</div>
+            <div class="field"><label>Số điện thoại</label><input id="regPhone" value="0909888777" /></div>
+            <div class="field"><label>Họ và tên</label><input id="regName" value="Nguyễn Thanh Tùng" /></div>
+            <button class="btn-primary" style="background:#6d28d9;" onclick="submitRegPreview()">Gửi đăng ký chờ HR duyệt</button>
+            <div id="regPreviewMsg" class="toast-inline toast-ok" style="margin-top:8px;margin-bottom:0;"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-tab="home" onclick="switchTab('home')"><span class="ico">☝️</span><span>Chấm công</span></button>
+      <button class="nav-btn" data-tab="requests" onclick="switchTab('requests')"><span class="ico">📝</span><span>Đơn từ</span><span class="nav-dot"></span></button>
+      <button class="nav-btn" data-tab="history" onclick="switchTab('history')"><span class="ico">📅</span><span>Bảng công</span></button>
+      <button class="nav-btn" data-tab="payslip" onclick="switchTab('payslip')"><span class="ico">💰</span><span>Phiếu lương</span><span class="nav-dot" id="payDot"></span></button>
+      <button class="nav-btn" data-tab="news" onclick="switchTab('news')"><span class="ico">📢</span><span>Bảng tin</span></button>
+    </nav>
+  </main>
+
+  <script>
+    let checkState = 0; // 0 = chưa chấm, 1 = đã chấm vào, 2 = đã chấm ra
+    let isOffline = false;
+    let isFakeGps = false;
+    let currentReqType = 'LEAVE';
+
+    function updateClocks() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      document.getElementById('liveClock').textContent = `${hh}:${mm}:${ss}`;
+      document.getElementById('topClock').textContent = `${hh}:${mm}`;
+    }
+    setInterval(updateClocks, 1000);
+    updateClocks();
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
+      document.getElementById('tab-' + tab).classList.add('active');
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    }
+
+    function showHomeToast(msg, ok) {
+      const box = document.getElementById('homeFeedback');
+      box.textContent = msg;
+      box.className = 'toast-inline show ' + (ok ? 'toast-ok' : 'toast-err');
+    }
+
+    function toggleOffline() {
+      isOffline = document.getElementById('simOffline').checked;
+      document.getElementById('offlinePill').classList.toggle('show', isOffline);
+      document.getElementById('offlineBox').classList.toggle('show', isOffline);
+    }
+
+    function toggleFakeGps() {
+      isFakeGps = document.getElementById('simFakeGps').checked;
+      const badge = document.getElementById('gpsBadge');
+      const sub = document.getElementById('gpsSub');
+      const box = document.getElementById('gpsIconBox');
+      if (isFakeGps) {
+        badge.textContent = 'FAKE GPS!';
+        badge.className = 'badge-btn badge-err';
+        sub.textContent = 'Phát hiện bật giả lập vị trí — Chặn chấm công!';
+        sub.style.color = '#be123c';
+        box.style.background = '#ffe4e6';
+      } else {
+        badge.textContent = 'GPS OK';
+        badge.className = 'badge-btn badge-ok';
+        sub.textContent = 'Hợp lệ • Cách 2m (bán kính 200m)';
+        sub.style.color = '#64748b';
+        box.style.background = '#dcfce7';
+      }
+    }
+
+    function togglePush() {
+      document.getElementById('pushBanner').classList.toggle('show', document.getElementById('simPush').checked);
+    }
+
+    function refreshGps() {
+      if (isFakeGps) {
+        showHomeToast('🚫 Phát hiện thiết bị bật Fake GPS! Vui lòng tắt giả lập vị trí.', false);
+      } else {
+        showHomeToast('📍 Đã định vị lại GPS thành công: 10.90392, 107.30677 (Cách 2m)', true);
+      }
+    }
+
+    let todayInTime = null;
+    let todayOutTime = null;
+    let todayShortWarning = false;
+
+    const APP_ACCOUNTS = {
+      'NV-001': { avatar: 'LA', name: 'Trần Thị Lan Anh', dept: 'Văn phòng & XNK', branch: 'VP Thủ Đức', wage: '450.000 ₫' },
+      'KT-001': { avatar: 'NH', name: 'Phạm Ngọc Hân', dept: 'Kế toán tổng hợp', branch: 'VP Thủ Đức', wage: '480.000 ₫' },
+      'TX-001': { avatar: 'VH', name: 'Võ Văn Hùng', dept: 'Tài xế giao nhận', branch: 'Xưởng 1 – Củ Chi', wage: '460.000 ₫' },
+    };
+
+    function switchAppAccount() {
+      const code = document.getElementById('simAccount').value;
+      const a = APP_ACCOUNTS[code];
+      if (!a) return;
+      document.getElementById('heroAvatar').textContent = a.avatar;
+      document.getElementById('heroName').textContent = a.name;
+      document.getElementById('heroMeta').textContent = `${code} · ${a.dept} · Ca 07:00–17:00`;
+      document.getElementById('branchLabel').textContent = a.branch;
+      document.getElementById('profName').textContent = `${a.name} (${code})`;
+      document.getElementById('profDept').textContent = `${a.dept} · ${a.branch}`;
+      document.getElementById('profWage').textContent = a.wage;
+      showHomeToast(`👤 Đã chuyển tài khoản sang ${a.name} (${code})`, true);
+    }
+
+    function openRegisterPreview() {
+      switchTab('news');
+      const card = document.getElementById('regPreviewCard');
+      card.style.display = 'block';
+      card.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function submitRegPreview() {
+      const n = document.getElementById('regName').value.trim() || 'Nhân viên mới';
+      const p = document.getElementById('regPhone').value.trim();
+      const m = document.getElementById('regPreviewMsg');
+      m.textContent = `✓ Đã gửi hồ sơ ${n} (${p}) về Web Admin với trạng thái PENDING — chờ HR duyệt kích hoạt!`;
+      m.classList.add('show');
+    }
+
+    function syncHistoryFromToday() {
+      const slot = document.getElementById('todayHistorySlot');
+      const banner = document.getElementById('histSyncBanner');
+      const daysEl = document.getElementById('histWorkDays');
+      if (checkState === 0) {
+        slot.innerHTML = '';
+        banner.className = 'toast-inline';
+        daysEl.textContent = '21.5';
+        return;
+      }
+      const branch = document.getElementById('branchLabel').textContent;
+      if (checkState === 1) {
+        daysEl.textContent = '21.5';
+        banner.className = 'toast-inline show toast-ok';
+        banner.textContent = '🔄 Đã tự động đồng bộ từ Tab Chấm công (không cần kéo làm mới)!';
+        slot.innerHTML = `
+          <div class="req-item" style="border-color:#86efac;background:#f0fdf4;">
+            <div class="req-top">
+              <strong style="font-size:12.5px;">Hôm nay · 09/12/2026</strong>
+              <span class="status-tag st-pending">Đang trong ca · Chưa chấm ra</span>
+            </div>
+            <div style="font-size:11.5px;color:var(--slate-700);margin-top:4px;">Vào: <strong>${todayInTime}</strong> (GPS · ${branch}) · Ra: <strong>--:--</strong></div>
+          </div>`;
+      } else {
+        const added = todayShortWarning ? 0 : 1;
+        daysEl.textContent = (21.5 + added).toFixed(1);
+        banner.className = 'toast-inline show ' + (todayShortWarning ? 'toast-err' : 'toast-ok');
+        banner.textContent = todayShortWarning
+          ? '⚠ Đã đồng bộ: Thời gian làm việc hôm nay < 3.5h → Hệ thống thống nhất tính 0 công (Chưa đủ giờ) ở cả Bảng công & Phiếu lương!'
+          : '✓ Đã tự động đồng bộ +1.0 công hôm nay vào cả Bảng công & Phiếu lương!';
+        slot.innerHTML = `
+          <div class="req-item" style="border-color:${todayShortWarning ? '#fca5a5' : '#86efac'};background:${todayShortWarning ? '#fff1f2' : '#f0fdf4'};">
+            <div class="req-top">
+              <strong style="font-size:12.5px;">Hôm nay · 09/12/2026</strong>
+              <span class="status-tag ${todayShortWarning ? 'st-rej' : 'st-ok'}">${todayShortWarning ? 'Chưa đủ giờ (0 công)' : 'X · Đủ công (+1.0)'}</span>
+            </div>
+            <div style="font-size:11.5px;color:var(--slate-700);margin-top:4px;">Vào: <strong>${todayInTime}</strong> · Ra: <strong>${todayOutTime}</strong> · ${branch}</div>
+          </div>`;
+      }
+    }
+
+    function handleMainCheck() {
+      if (isFakeGps) {
+        showHomeToast('🚫 Từ chối chấm công: Phát hiện bật ứng dụng giả lập GPS (Fake GPS).', false);
+        return;
+      }
+      const now = new Date();
+      const shortMode = document.getElementById('simShortShift').checked;
+      const hm = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+      const btn = document.getElementById('mainCheckBtn');
+      if (checkState === 0) {
+        checkState = 1;
+        todayInTime = shortMode ? hm : '06:58';
+        document.getElementById('inTimeVal').textContent = todayInTime;
+        document.getElementById('inStatusVal').textContent = isOffline ? 'Lưu Offline (chờ sync)' : 'Hợp lệ (GPS OK)';
+        btn.className = 'checkin-btn checkout';
+        document.getElementById('mainBtnText').innerHTML = 'CHẤM CÔNG<br/>RA CA';
+        document.getElementById('mainBtnSub').textContent = 'Bắt buộc GPS khi ra ca';
+        showHomeToast(isOffline
+          ? `📡 Đã lưu chấm VÀO CA lúc ${todayInTime} vào hàng đợi Offline (tự đồng bộ khi có mạng).`
+          : `✓ Chấm công VÀO CA thành công lúc ${todayInTime} (GPS hợp lệ)! Chuyển sang Tab Bảng công sẽ thấy cập nhật ngay.`, true);
+        syncHistoryFromToday();
+      } else if (checkState === 1) {
+        checkState = 2;
+        todayShortWarning = shortMode;
+        todayOutTime = shortMode ? hm : '17:04';
+        document.getElementById('outTimeVal').textContent = todayOutTime;
+        document.getElementById('outStatusVal').textContent = shortMode ? 'Chưa đủ giờ (0 công)' : (isOffline ? 'Lưu Offline' : 'Đã chấm ra (GPS OK)');
+        btn.className = 'checkin-btn done';
+        document.getElementById('mainBtnIcon').textContent = shortMode ? '⚠️' : '✅';
+        document.getElementById('mainBtnText').innerHTML = 'HOÀN THÀNH<br/>CA HÔM NAY';
+        document.getElementById('mainBtnSub').textContent = shortMode ? 'Chưa đủ 3.5h → Cảnh báo 0 công' : 'Đủ 8h làm việc (+1.0 công)';
+        showHomeToast(shortMode
+          ? `⚠ Đã chấm ra lúc ${todayOutTime} (vào–ra tức thời < 3.5h). Tab Bảng công & Phiếu lương tự gắn nhãn "Chưa đủ giờ (0 công)".`
+          : `✓ Chấm công RA CA thành công lúc ${todayOutTime}! Đã tự đồng bộ +1.0 công sang Tab Bảng công.`, !shortMode);
+        syncHistoryFromToday();
+      }
+    }
+
+    function resetDemo() {
+      checkState = 0;
+      todayInTime = null;
+      todayOutTime = null;
+      todayShortWarning = false;
+      document.getElementById('inTimeVal').textContent = '--:--';
+      document.getElementById('inStatusVal').textContent = 'Chưa chấm';
+      document.getElementById('outTimeVal').textContent = '--:--';
+      document.getElementById('outStatusVal').textContent = 'Chưa chấm';
+      const btn = document.getElementById('mainCheckBtn');
+      btn.className = 'checkin-btn';
+      document.getElementById('mainBtnIcon').textContent = '☝️';
+      document.getElementById('mainBtnText').innerHTML = 'CHẤM CÔNG<br/>VÀO CA';
+      document.getElementById('mainBtnSub').textContent = 'Xác thực GPS 1 chạm';
+      document.getElementById('homeFeedback').className = 'toast-inline';
+      syncHistoryFromToday();
+    }
+
+    function selectReqType(type, el) {
+      currentReqType = type;
+      document.querySelectorAll('#reqTypeChips .chip').forEach(c => c.classList.remove('active'));
+      el.classList.add('active');
+      const wrap = document.getElementById('reqExtraWrap');
+      if (type === 'LEAVE') {
+        wrap.innerHTML = `<label>Loại nghỉ</label><select id="reqExtra"><option>Nghỉ phép năm (P - Hưởng lương)</option><option>Nghỉ không lương (KL)</option></select>`;
+      } else if (type === 'EXPLAIN') {
+        wrap.innerHTML = `<label>Giờ thực tế đề nghị bổ sung</label><input id="reqExtra" type="text" value="Ra ca lúc 17:00" />`;
+      } else if (type === 'OT') {
+        wrap.innerHTML = `<label>Số giờ đăng ký tăng ca (60.000đ/h)</label><input id="reqExtra" type="number" step="0.5" value="2" />`;
+      } else {
+        wrap.innerHTML = `<label>Số tiền xin tạm ứng (VNĐ)</label><input id="reqExtra" type="number" step="500000" value="1500000" />`;
+      }
+    }
+
+    function submitRequest() {
+      const date = document.getElementById('reqDate').value;
+      const extra = document.getElementById('reqExtra').value;
+      const reason = document.getElementById('reqReason').value.trim() || 'Đã gửi kèm xác nhận';
+      const titles = {
+        LEAVE: `🌴 ${extra}`,
+        EXPLAIN: `🛠 Giải trình (${extra})`,
+        OT: `⏱ Đăng ký OT (+${extra} giờ)`,
+        ADVANCE: `💵 Tạm ứng (${Number(extra).toLocaleString('vi-VN')} ₫)`
+      };
+      const html = `
+        <div class="req-item" style="border-color:#86efac;background:#f0fdf4;">
+          <div class="req-top">
+            <strong style="font-size:12.5px;">${titles[currentReqType]}</strong>
+            <span class="status-tag st-pending">Chờ duyệt</span>
+          </div>
+          <div style="font-size:11px;color:#475569;margin-top:4px;">Ngày ${date} · ${reason}</div>
+        </div>`;
+      document.getElementById('reqList').insertAdjacentHTML('afterbegin', html);
+      document.getElementById('reqReason').value = '';
+      const fb = document.getElementById('reqFeedback');
+      fb.textContent = '✓ Đã gửi đơn thành công! Thông báo đã đẩy tới Quản lý chi nhánh & HR.';
+      fb.classList.add('show');
+    }
+
+    const PAYSLIP_DAYS = [
+      { date: '02/11', dow: 'Thứ 2', inT: '06:55', outT: '19:00', code: 'X6', ot: 2, tag: 'OT + Thưởng T2', money: 'Công 400k + OT 120k + T2 50k = +570.000 ₫', neg: false, cls: '', cats: ['OT', 'MONDAY'] },
+      { date: '03/11', dow: 'Thứ 3', inT: '06:58', outT: '19:00', code: 'X', ot: 2, tag: 'Có OT 2h', money: 'Công 400k + OT 120k = +520.000 ₫', neg: false, cls: '', cats: ['OT'] },
+      { date: '04/11', dow: 'Thứ 4', inT: '07:00', outT: '19:00', code: 'X', ot: 2, tag: 'Có OT 2h', money: 'Công 400k + OT 120k = +520.000 ₫', neg: false, cls: '', cats: ['OT'] },
+      { date: '05/11', dow: 'Thứ 5', inT: '06:56', outT: '19:30', code: 'X', ot: 2.5, tag: 'Có OT 2.5h', money: 'Công 400k + OT 150k = +550.000 ₫', neg: false, cls: '', cats: ['OT'] },
+      { date: '09/11', dow: 'Thứ 2', inT: '06:54', outT: '19:00', code: 'X6', ot: 2, tag: 'OT + Thưởng T2', money: 'Công 400k + OT 120k + T2 50k = +570.000 ₫', neg: false, cls: '', cats: ['OT', 'MONDAY'] },
+      { date: '12/11', dow: 'Thứ 5', inT: '07:24', outT: '17:02', code: 'T', ot: 0, tag: 'Đi trễ 14 phút', money: 'Đi trễ · Vẫn tính 1.0 công = +400.000 ₫', neg: false, cls: 'late', cats: ['EARLY_LATE'] },
+      { date: '16/11', dow: 'Thứ 2', inT: '06:57', outT: '19:00', code: 'X6', ot: 2, tag: 'OT + Thưởng T2', money: 'Công 400k + OT 120k + T2 50k = +570.000 ₫', neg: false, cls: '', cats: ['OT', 'MONDAY'] },
+      { date: '23/11', dow: 'Thứ 2', inT: '06:55', outT: '19:00', code: 'X6', ot: 2, tag: 'OT + Thưởng T2', money: 'Công 400k + OT 120k + T2 50k = +570.000 ₫', neg: false, cls: '', cats: ['OT', 'MONDAY'] },
+      { date: '26/11', dow: 'Thứ 5', inT: '07:00', outT: '11:30', code: 'X/2', ot: 0, tag: 'Về sớm 11:30 (Nửa công)', money: 'Về sớm · 0.5 công = +200.000 ₫', neg: false, cls: 'early', cats: ['EARLY_LATE'] },
+      { date: '27/11', dow: 'Thứ 6', inT: '--:--', outT: '--:--', code: 'NL', ot: 0, tag: 'Nghỉ không lương', money: 'Nghỉ KL · 0 công (không phạt vì ≤ 2 ngày)', neg: true, cls: 'absent', cats: ['ABSENT'] },
+      { date: '30/11', dow: 'Thứ 2', inT: '--:--', outT: '--:--', code: 'NL6', ot: 0, tag: 'Nghỉ Thứ 2 (-100k)', money: 'Nghỉ Thứ 2 · 0 công · Phạt -100.000 ₫', neg: true, cls: 'absent', cats: ['MONDAY', 'ABSENT'] },
+    ];
+
+    function togglePayDetail(id, rowEl) {
+      const box = document.getElementById(id);
+      const isOpen = box.classList.toggle('open');
+      rowEl.classList.toggle('open', isOpen);
+    }
+
+    function renderPayDays(filter, btnEl) {
+      if (btnEl) {
+        document.querySelectorAll('#payDayFilters .chip').forEach(c => c.classList.remove('active'));
+        btnEl.classList.add('active');
+      }
+      const list = filter === 'ALL'
+        ? PAYSLIP_DAYS
+        : PAYSLIP_DAYS.filter(d => d.cats.includes(filter));
+      document.getElementById('payDaysList').innerHTML = list.map(d => {
+        const tagClass = d.neg ? 'st-rej' : (d.cls === 'late' ? 'st-pending' : 'st-ok');
+        return `
+          <div class="day-pay-card ${d.cls}">
+            <div class="req-top">
+              <strong style="font-size:12px;">${d.dow} · ${d.date}/2026</strong>
+              <span class="status-tag ${tagClass}">${d.code} · ${d.tag}</span>
+            </div>
+            <div style="font-size:11px;color:#475569;margin-top:4px;display:flex;justify-content:space-between;align-items:center;">
+              <span>Vào: <strong>${d.inT}</strong> · Ra: <strong>${d.outT}</strong>${d.ot > 0 ? ` · OT: <strong>${d.ot}h</strong>` : ''}</span>
+              <button class="report-day-btn" onclick="reportWrongDay('${d.date}')">Báo sai ngày này</button>
+            </div>
+            <div class="day-money-pill ${d.neg ? 'neg' : ''}">${d.money}</div>
+          </div>`;
+      }).join('');
+    }
+
+    function reportWrongDay(dateStr) {
+      const note = prompt(`Nhập nội dung cần HR/Kế toán kiểm tra cho ngày ${dateStr}/2026:`, 'Thiếu giờ tăng ca / sai giờ ra thực tế');
+      if (note === null) return;
+      const badge = document.getElementById('payslipStateBadge');
+      badge.textContent = 'Đang khiếu nại';
+      badge.style.background = '#ffe4e6';
+      badge.style.color = '#be123c';
+      const fb = document.getElementById('payslipFeedback');
+      fb.className = 'toast-inline show toast-err';
+      fb.textContent = `⚠ Đã gửi khiếu nại ngày ${dateStr}/2026: "${note || 'Cần kiểm tra lại'}" — HR & Kế toán đã nhận kèm log GPS!`;
+      document.querySelector('.app-body').scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    renderPayDays('ALL');
+
+    function confirmPayslip(ok) {
+      const badge = document.getElementById('payslipStateBadge');
+      const fb = document.getElementById('payslipFeedback');
+      document.getElementById('payDot').style.display = 'none';
+      if (ok) {
+        badge.textContent = 'Đã xác nhận ✓';
+        badge.style.background = '#dcfce7';
+        badge.style.color = '#166534';
+        fb.className = 'toast-inline show toast-ok';
+        fb.textContent = '✓ Bạn đã xác nhận Phiếu lương tháng 11/2026 chính xác. Kế toán sẽ tiến hành chi lương!';
+      } else {
+        badge.textContent = 'Đang khiếu nại';
+        badge.style.background = '#ffe4e6';
+        badge.style.color = '#be123c';
+        fb.className = 'toast-inline show toast-err';
+        fb.textContent = '⚠ Đã gửi yêu cầu kiểm tra lại phiếu lương tới HR/Kế toán.';
+      }
+    }
+  </script>
+</body>
+</html>

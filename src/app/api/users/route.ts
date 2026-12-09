@@ -22,6 +22,7 @@ const createUserSchema = z.object({
   defaultShiftId: z.number().int().positive(),
   canUseApp: z.boolean().default(true),
   dailyWage: z.number().int().min(0).default(380000),
+  insuranceSalary: z.number().int().min(0).default(0),
   isActive: z.boolean().default(true),
 });
 
@@ -34,6 +35,7 @@ export async function GET(req: NextRequest) {
   const branchIdParam = sp.get("branchId")?.trim() || "";
   const department = sp.get("department")?.trim() || "";
   const canUseAppParam = sp.get("canUseApp")?.trim() || "";
+  const approvalStatusParam = sp.get("approvalStatus")?.trim() || "";
 
   const where: Record<string, unknown> = {};
   if (branchIdParam && Number.isInteger(Number(branchIdParam))) {
@@ -44,6 +46,7 @@ export async function GET(req: NextRequest) {
   }
   if (canUseAppParam === "true") where.canUseApp = true;
   if (canUseAppParam === "false") where.canUseApp = false;
+  if (approvalStatusParam) where.approvalStatus = approvalStatusParam;
 
   const rawUsers = await prisma.user.findMany({
     where,
@@ -111,6 +114,7 @@ export async function POST(req: NextRequest) {
         defaultShiftId: parsed.data.defaultShiftId,
         canUseApp: parsed.data.canUseApp,
         dailyWage: parsed.data.dailyWage,
+        insuranceSalary: parsed.data.insuranceSalary,
         isActive: parsed.data.isActive,
       },
       include: {

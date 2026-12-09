@@ -1,12 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import {
-  AUTH_COOKIE_NAME,
-  hashPassword,
-  sanitizeUser,
-  signToken,
-} from "@/lib/auth";
+import { hashPassword, sanitizeUser } from "@/lib/auth";
 import { generateNextEmpCode, normalizeVietnamPhone } from "@/lib/phone-utils";
 import { getVietnamDateParts } from "@/lib/time-utils";
 
@@ -80,6 +75,7 @@ export async function POST(req: NextRequest) {
       hashPassword(parsed.data.password),
     ]);
 
+    // Enterprise security: self-registered accounts wait for HR/Admin approval before activating
     const user = await prisma.$transaction(async (tx) => {
       await tx.otpCode.update({
         where: { id: validOtp.id },
@@ -99,36 +95,24 @@ export async function POST(req: NextRequest) {
           joinDate: getVietnamDateParts().workDate,
           defaultBranchId: targetBranch.id,
           defaultShiftId: defaultShift.id,
-          canUseApp: true,
+          canUseApp: false,
           dailyWage: 380000,
-          isActive: true,
+          isActive: false,
+          approvalStatus: "PENDING",
         },
         include: { defaultBranch: true, defaultShift: true },
       });
     });
 
-    const token = await signToken({
-      userId: user.id,
-      role: "EMPLOYEE",
-      empCode: user.empCode,
-      fullName: user.fullName,
-      canUseApp: user.canUseApp,
-    });
-
-    const response = NextResponse.json(
-      { user: sanitizeUser(user), accessToken: token },
+    return NextResponse.json(
+      {
+        pendingApproval: true,
+        message:
+          "Đăng ký thành công! Tài khoản của bạn đang chờ Quản trị viên / HR duyệt trước khi đăng nhập và chấm công.",
+        user: sanitizeUser(user),
+      },
       { status: 201 }
     );
-
-    response.cookies.set(AUTH_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 60 * 60 * 24,
-    });
-
-    return response;
   } catch {
     return NextResponse.json({ error: "Không thể hoàn tất đăng ký" }, { status: 400 });
   }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,6 +20,21 @@ class ApiException implements Exception {
 
 class ApiClient {
   static const String _tokenKey = 'nt_bearer_token';
+  static const String _deviceIdKey = 'nt_device_id';
+
+  Future<String> getOrCreateDeviceId() async {
+    final prefs = await SharedPreferences.getInstance();
+    final existing = prefs.getString(_deviceIdKey);
+    if (existing != null && existing.length >= 8) {
+      return existing;
+    }
+    final rng = Random.secure();
+    final bytes = List<int>.generate(12, (_) => rng.nextInt(256));
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    final id = 'nt-android-$hex';
+    await prefs.setString(_deviceIdKey, id);
+    return id;
+  }
 
   Future<String?> getToken() async {
     final prefs = await SharedPreferences.getInstance();
@@ -71,10 +87,16 @@ class ApiClient {
 
   Future<UserModel> login(String identifier, String password) async {
     final baseUrl = await AppConfig.getBaseUrl();
+    final deviceId = await getOrCreateDeviceId();
     final res = await http.post(
       Uri.parse('$baseUrl/api/auth/login'),
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'identifier': identifier.trim(), 'password': password}),
+      body: jsonEncode({
+        'identifier': identifier.trim(),
+        'password': password,
+        'deviceId': deviceId,
+        'deviceName': 'Android · App Nông Thịnh',
+      }),
     );
     final data = _decodeObject(res);
     final token = data['accessToken'] as String?;
@@ -95,7 +117,7 @@ class ApiClient {
     return _decodeObject(res);
   }
 
-  Future<UserModel> registerWithPhone({
+  Future<Map<String, dynamic>> registerWithPhone({
     required String fullName,
     required String phone,
     required String otpCode,
@@ -116,11 +138,10 @@ class ApiClient {
     );
     final data = _decodeObject(res);
     final token = data['accessToken'] as String?;
-    if (token == null || token.isEmpty) {
-      throw ApiException('Máy chủ không trả về accessToken');
+    if (token != null && token.isNotEmpty) {
+      await saveToken(token);
     }
-    await saveToken(token);
-    return UserModel.fromJson(data['user'] as Map<String, dynamic>);
+    return data;
   }
 
   Future<UserModel> getMe() async {
@@ -158,7 +179,7 @@ class ApiClient {
     required int actualBranchId,
     required double gpsLat,
     required double gpsLng,
-    String? wifiSsid,
+    bool isMockLocation = false,
     String? note,
     File? photoFile,
   }) async {
@@ -175,9 +196,7 @@ class ApiClient {
     request.fields['actualBranchId'] = actualBranchId.toString();
     request.fields['gpsLat'] = gpsLat.toString();
     request.fields['gpsLng'] = gpsLng.toString();
-    if (wifiSsid != null && wifiSsid.trim().isNotEmpty) {
-      request.fields['wifiSsid'] = wifiSsid.trim();
-    }
+    request.fields['isMockLocation'] = isMockLocation.toString();
     if (note != null && note.trim().isNotEmpty) {
       request.fields['note'] = note.trim();
     }
@@ -192,12 +211,37 @@ class ApiClient {
     return AttendanceRecordModel.fromJson(_decodeObject(res));
   }
 
-  Future<AttendanceRecordModel> checkOut() async {
+  Future<AttendanceRecordModel> checkOut({
+    required double gpsLat,
+    required double gpsLng,
+    bool isMockLocation = false,
+    String? note,
+    File? photoFile,
+  }) async {
     final baseUrl = await AppConfig.getBaseUrl();
-    final res = await http.post(
+    final token = await getToken();
+
+    final request = http.MultipartRequest(
+      'POST',
       Uri.parse('$baseUrl/api/attendance/check-out'),
-      headers: await _authHeaders(),
     );
+    if (token != null && token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    request.fields['gpsLat'] = gpsLat.toString();
+    request.fields['gpsLng'] = gpsLng.toString();
+    request.fields['isMockLocation'] = isMockLocation.toString();
+    if (note != null && note.trim().isNotEmpty) {
+      request.fields['note'] = note.trim();
+    }
+    if (photoFile != null) {
+      request.files.add(
+        await http.MultipartFile.fromPath('photo', photoFile.path),
+      );
+    }
+
+    final streamed = await request.send();
+    final res = await http.Response.fromStream(streamed);
     return AttendanceRecordModel.fromJson(_decodeObject(res));
   }
 

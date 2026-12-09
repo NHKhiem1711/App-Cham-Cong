@@ -11,11 +11,13 @@ import {
   RefreshCw,
   Search,
   Image as ImageIcon,
+  CalendarClock,
 } from "lucide-react";
 import type { BranchDTO, DailyAttendanceResponse } from "@/types/attendance";
 import { StatusBadge, SourceBadge } from "@/components/StatusBadge";
 import {
   EditAttendanceModal,
+  type CurrentAdminInfo,
   type EditAttendanceTarget,
 } from "@/components/EditAttendanceModal";
 
@@ -33,6 +35,7 @@ export default function AdminManualAttendancePage() {
   const [onlyNoApp, setOnlyNoApp] = useState(false);
 
   const [branches, setBranches] = useState<BranchDTO[]>([]);
+  const [currentAdmin, setCurrentAdmin] = useState<CurrentAdminInfo | null>(null);
   const [daily, setDaily] = useState<DailyAttendanceResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -77,7 +80,20 @@ export default function AdminManualAttendancePage() {
 
   useEffect(() => {
     fetchBranches();
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((me) => {
+        if (me) setCurrentAdmin({ id: me.id, empCode: me.empCode, fullName: me.fullName });
+      });
   }, [fetchBranches]);
+
+  const isFutureDate = date > getTodayVN();
+
+  useEffect(() => {
+    if (isFutureDate && (bulkStatus === "X" || bulkStatus === "X/2")) {
+      setBulkStatus("P");
+    }
+  }, [isFutureDate, bulkStatus]);
 
   useEffect(() => {
     const timer = setTimeout(fetchDaily, 200);
@@ -130,6 +146,7 @@ export default function AdminManualAttendancePage() {
           actualBranchId: bulkBranchId ? Number(bulkBranchId) : null,
           statusCode: bulkStatus,
           note: bulkNote,
+          operatorName: currentAdmin?.fullName,
           overwrite: bulkOverwrite,
         }),
       });
@@ -286,6 +303,18 @@ export default function AdminManualAttendancePage() {
         </div>
       </div>
 
+      {/* Future Date Banner */}
+      {isFutureDate && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <CalendarClock className="h-4 w-4 shrink-0 text-amber-600" />
+          <span>
+            Bạn đang xem ngày tương lai (<strong>{date}</strong>). Hệ thống khóa chấm công đi làm (
+            <strong>X, X/2, T</strong>) và chỉ cho phép nhập trước <strong>Nghỉ phép (P)</strong>{" "}
+            hoặc <strong>Nghỉ không lương (KL)</strong>.
+          </span>
+        </div>
+      )}
+
       {/* Toast */}
       {toast && (
         <div className="rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-900">
@@ -306,8 +335,12 @@ export default function AdminManualAttendancePage() {
             onChange={(e) => setBulkStatus(e.target.value as "X" | "X/2" | "P" | "KL")}
             className="rounded-lg border border-white/20 bg-brand-800 px-3 py-1.5 text-sm font-semibold text-white"
           >
-            <option value="X">X — Đủ công</option>
-            <option value="X/2">X/2 — Nửa công</option>
+            <option value="X" disabled={isFutureDate}>
+              X — Đủ công {isFutureDate ? "(Khóa ngày tương lai)" : ""}
+            </option>
+            <option value="X/2" disabled={isFutureDate}>
+              X/2 — Nửa công {isFutureDate ? "(Khóa ngày tương lai)" : ""}
+            </option>
             <option value="P">P — Nghỉ phép</option>
             <option value="KL">KL — Không lương</option>
           </select>
@@ -451,13 +484,29 @@ export default function AdminManualAttendancePage() {
                             href={record.photoUrl}
                             target="_blank"
                             rel="noreferrer"
-                            title="Xem ảnh chụp chấm công"
+                            title="Xem ảnh chấm công vào"
                             className="text-brand-700 hover:text-brand-900"
                           >
                             <ImageIcon className="h-4 w-4" />
                           </a>
                         )}
+                        {record?.checkOutPhotoUrl && (
+                          <a
+                            href={record.checkOutPhotoUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Xem ảnh chấm công ra"
+                            className="text-amber-700 hover:text-amber-900"
+                          >
+                            <ImageIcon className="h-4 w-4" />
+                          </a>
+                        )}
                       </div>
+                      {record?.recordedBy && (
+                        <div className="mt-1 text-[11px] text-slate-500">
+                          Bởi: <span className="font-medium text-slate-700">{record.recordedBy.fullName}</span>
+                        </div>
+                      )}
                     </td>
                     <td className="max-w-[180px] truncate px-4 py-3 text-xs text-slate-500">
                       {record?.note ?? "—"}
@@ -474,6 +523,7 @@ export default function AdminManualAttendancePage() {
                             defaultBranchId: user.defaultBranchId,
                             defaultStartTime: user.defaultShift?.startTime,
                             defaultEndTime: user.defaultShift?.endTime,
+                            canUseApp: user.canUseApp,
                             existing: record
                               ? {
                                   statusCode: record.statusCode,
@@ -482,6 +532,11 @@ export default function AdminManualAttendancePage() {
                                   otHours: record.otHours,
                                   actualBranchId: record.actualBranchId,
                                   note: record.note,
+                                  source: record.source,
+                                  recordedById: record.recordedById,
+                                  recordedByName: record.recordedBy?.fullName ?? null,
+                                  recordedByEmpCode: record.recordedBy?.empCode ?? null,
+                                  updatedAt: record.updatedAt ?? null,
                                 }
                               : null,
                           })
@@ -503,6 +558,7 @@ export default function AdminManualAttendancePage() {
       <EditAttendanceModal
         target={editTarget}
         branches={branches}
+        currentAdmin={currentAdmin}
         onClose={() => setEditTarget(null)}
         onSaved={fetchDaily}
       />

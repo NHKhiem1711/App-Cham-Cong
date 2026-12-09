@@ -2,13 +2,21 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
+import {
+  extractClientIp,
+  extractDeviceSummary,
+  isFutureWorkDate,
+  isStatusAllowedForFutureDate,
+} from "@/lib/request-meta";
+import { checkPeriodLockedResponse } from "@/lib/payroll-lock";
 
 const bulkSchema = z.object({
   userIds: z.array(z.number().int().positive()).min(1, "Vui lòng chọn ít nhất 1 nhân sự"),
   workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày phải có định dạng YYYY-MM-DD"),
   actualBranchId: z.number().int().positive().nullable().optional(),
-  statusCode: z.enum(["X", "X/2", "P", "KL"]),
+  statusCode: z.enum(["X", "X/2", "P", "KL", "L2", "L2/2"]),
   note: z.string().max(500).nullable().optional(),
+  operatorName: z.string().max(120).nullable().optional(),
   overwrite: z.boolean().default(false),
 });
 
@@ -16,6 +24,9 @@ export async function POST(req: NextRequest) {
   const auth = await requireAdmin(req);
   if (auth.errorResponse) return auth.errorResponse;
   const admin = auth.user;
+
+  const ipAddress = extractClientIp(req);
+  const userAgent = extractDeviceSummary(req);
 
   try {
     const body = await req.json();
@@ -28,6 +39,20 @@ export async function POST(req: NextRequest) {
     }
 
     const { userIds, workDate, actualBranchId, statusCode, note, overwrite } = parsed.data;
+    const resolvedOperatorName = parsed.data.operatorName?.trim() || admin.fullName;
+
+    const lockErr = await checkPeriodLockedResponse(workDate);
+    if (lockErr) return lockErr;
+
+    if (isFutureWorkDate(workDate) && !isStatusAllowedForFutureDate(statusCode)) {
+      return NextResponse.json(
+        {
+          error: `Không thể chấm công đi làm hàng loạt (${statusCode}) cho ngày tương lai (${workDate}). Ngày tương lai chỉ cho phép nhập trước nghỉ phép (P) hoặc nghỉ không lương (KL).`,
+        },
+        { status: 400 }
+      );
+    }
+
     const uniqueUserIds = Array.from(new Set(userIds));
 
     const result = await prisma.$transaction(async (tx) => {
@@ -84,6 +109,10 @@ export async function POST(req: NextRequest) {
               oldData: JSON.stringify(existing),
               newData: JSON.stringify(updated),
               actorId: admin.id,
+              operatorName: resolvedOperatorName,
+              reason: note?.trim() || "Chấm hàng loạt (ghi đè)",
+              ipAddress,
+              userAgent,
             },
           });
 
@@ -113,6 +142,10 @@ export async function POST(req: NextRequest) {
               oldData: null,
               newData: JSON.stringify(created),
               actorId: admin.id,
+              operatorName: resolvedOperatorName,
+              reason: note?.trim() || null,
+              ipAddress,
+              userAgent,
             },
           });
 

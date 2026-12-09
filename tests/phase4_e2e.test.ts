@@ -40,7 +40,14 @@ describe("Phase 4: Full E2E Flow (Employee App -> Admin Daily -> Bulk 5 Workers 
 
     vi.setSystemTime(new Date("2026-06-10T10:05:00.000Z")); // 17:05 GMT+7
     const outRes = await checkOutPost(
-      makeRequest("/api/attendance/check-out", { method: "POST", cookie: vpCookie })
+      makeRequest("/api/attendance/check-out", {
+        method: "POST",
+        cookie: vpCookie,
+        body: {
+          gpsLat: branchVP.latitude,
+          gpsLng: branchVP.longitude,
+        },
+      })
     );
     expect(outRes.status).toBe(200);
 
@@ -87,16 +94,18 @@ describe("Phase 4: Full E2E Flow (Employee App -> Admin Daily -> Bulk 5 Workers 
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await excelRes.arrayBuffer());
 
-    const sheet1 = wb.getWorksheet("Bang_Cham_Cong_Tong_Hop")!;
-    const sheet2 = wb.getWorksheet("Nhat_Ky_Chi_Tiet")!;
+    const paySheet = wb.getWorksheet("thanhtoanluong")!;
+    const matrixSheet = wb.getWorksheet("Bang_Cham_Cong_Tong_Hop")!;
+    const detailSheet = wb.getWorksheet("Nhat_Ky_Chi_Tiet")!;
 
-    // June has 30 days -> day columns E (5) to AH (34), workDays col is AI (35)
-    const workFormula = sheet1.getCell("AI5").value as ExcelJS.CellFormulaValue;
-    expect(workFormula.formula).toBe(
-      'COUNTIF(E5:AH5,"X")+COUNTIF(E5:AH5,"T")+COUNTIF(E5:AH5,"X/2")*0.5'
+    // June has 30 days -> 60 day cols F(6)..BM(65); BN(66) is Tổng ngày công
+    const workFormula = matrixSheet.getCell("BN7").value as ExcelJS.CellFormulaValue;
+    expect(workFormula.formula).toContain('COUNTIF(F7:BM7,"X")');
+    expect((paySheet.getCell("U7").value as ExcelJS.CellFormulaValue).formula).toBe(
+      "F7+H7+J7+SUM(K7:O7)-SUM(P7:T7)"
     );
 
-    // Sheet 2 has header + 6 records (1 APP + 5 ADMIN_MANUAL)
-    expect(sheet2.rowCount).toBe(7);
+    // Sheet 3 has header + 6 records (1 APP + 5 ADMIN_MANUAL)
+    expect(detailSheet.rowCount).toBe(7);
   });
 });

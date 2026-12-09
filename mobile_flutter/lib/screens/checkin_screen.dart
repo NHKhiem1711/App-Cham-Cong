@@ -17,7 +17,6 @@ class CheckInScreen extends StatefulWidget {
 
 class _CheckInScreenState extends State<CheckInScreen> {
   final _api = ApiClient();
-  final _wifiCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
   final _picker = ImagePicker();
 
@@ -28,6 +27,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
 
   double? _gpsLat;
   double? _gpsLng;
+  bool _isMockLocation = false;
+  bool _fetchingGps = false;
   String _gpsMessage = 'Đang lấy tọa độ GPS...';
   File? _photoFile;
   bool _showExtras = false;
@@ -53,7 +54,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
   @override
   void dispose() {
     _clockTimer?.cancel();
-    _wifiCtrl.dispose();
     _noteCtrl.dispose();
     super.dispose();
   }
@@ -116,12 +116,32 @@ class _CheckInScreenState extends State<CheckInScreen> {
     }
   }
 
-  Future<void> _fetchGps() async {
-    setState(() => _gpsMessage = 'Đang lấy tọa độ GPS...');
+  Future<void> _fetchGps({bool showToast = false}) async {
+    if (_fetchingGps) return;
+    setState(() {
+      _fetchingGps = true;
+      _gpsMessage = 'Đang lấy tọa độ GPS...';
+    });
     try {
+      if (showToast) {
+        try {
+          final latestBranches = await _api.getBranches();
+          if (mounted && latestBranches.isNotEmpty) {
+            setState(() => _branches = latestBranches);
+          }
+        } catch (_) {}
+      }
+
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
-        setState(() => _gpsMessage = 'Vui lòng bật GPS trên máy');
+        if (mounted) {
+          setState(() => _gpsMessage = 'Vui lòng bật GPS trên máy');
+          if (showToast) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Vui lòng bật GPS trên điện thoại')),
+            );
+          }
+        }
         return;
       }
       var perm = await Geolocator.checkPermission();
@@ -130,7 +150,14 @@ class _CheckInScreenState extends State<CheckInScreen> {
       }
       if (perm == LocationPermission.denied ||
           perm == LocationPermission.deniedForever) {
-        setState(() => _gpsMessage = 'Ứng dụng chưa được cấp quyền GPS');
+        if (mounted) {
+          setState(() => _gpsMessage = 'Ứng dụng chưa được cấp quyền GPS');
+          if (showToast) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Ứng dụng chưa được cấp quyền GPS')),
+            );
+          }
+        }
         return;
       }
 
@@ -141,17 +168,45 @@ class _CheckInScreenState extends State<CheckInScreen> {
         ),
       );
       if (mounted) {
+        final coordText =
+            '${pos.latitude.toStringAsFixed(5)}, ${pos.longitude.toStringAsFixed(5)}';
         setState(() {
           _gpsLat = pos.latitude;
           _gpsLng = pos.longitude;
-          _gpsMessage =
-              'GPS: ${pos.latitude.toStringAsFixed(5)}, ${pos.longitude.toStringAsFixed(5)}';
+          _isMockLocation = pos.isMocked;
+          _gpsMessage = pos.isMocked
+              ? 'CẢNH BÁO: Phát hiện giả lập GPS (Fake GPS)!'
+              : 'GPS: $coordText';
         });
+        if (showToast) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                pos.isMocked
+                    ? 'Phát hiện bật Fake GPS! Vui lòng tắt để chấm công hợp lệ.'
+                    : 'Đã cập nhật GPS: $coordText',
+              ),
+              backgroundColor:
+                  pos.isMocked ? Colors.red.shade700 : const Color(0xFF166534),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
       }
     } catch (e) {
       if (mounted) {
         setState(() => _gpsMessage = 'Không lấy được GPS: $e');
+        if (showToast) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Không lấy được GPS: $e'),
+              backgroundColor: Colors.red.shade700,
+            ),
+          );
+        }
       }
+    } finally {
+      if (mounted) setState(() => _fetchingGps = false);
     }
   }
 
@@ -224,15 +279,39 @@ class _CheckInScreenState extends State<CheckInScreen> {
     if (_todayRecord != null && _todayRecord!.checkOutTime != null) return;
 
     if (_todayRecord != null && _todayRecord!.checkOutTime == null) {
+      if (_isMockLocation) {
+        setState(() {
+          _feedbackOk = false;
+          _feedback =
+              'Phát hiện điện thoại đang bật giả lập vị trí (Fake GPS). Vui lòng tắt Fake GPS rồi bấm Định vị lại.';
+        });
+        return;
+      }
+      if (_gpsLat == null || _gpsLng == null) {
+        setState(() {
+          _feedbackOk = false;
+          _feedback = 'Chưa có tọa độ GPS để chấm công ra. Hãy bấm "Định vị" để lấy vị trí hiện tại.';
+        });
+        return;
+      }
+
       setState(() {
         _submitting = true;
         _feedback = null;
       });
       try {
-        final rec = await _api.checkOut();
+        final rec = await _api.checkOut(
+          gpsLat: _gpsLat!,
+          gpsLng: _gpsLng!,
+          isMockLocation: _isMockLocation,
+          note: _noteCtrl.text,
+          photoFile: _photoFile,
+        );
         if (mounted) {
           setState(() {
             _todayRecord = rec;
+            _photoFile = null;
+            _noteCtrl.clear();
             _feedbackOk = true;
             _feedback = 'Chấm công RA CA thành công lúc ${rec.checkOutTime}!';
           });
@@ -251,10 +330,18 @@ class _CheckInScreenState extends State<CheckInScreen> {
     }
 
     if (_selectedBranchId == null) return;
+    if (_isMockLocation) {
+      setState(() {
+        _feedbackOk = false;
+        _feedback =
+            'Phát hiện điện thoại đang bật giả lập vị trí (Fake GPS). Vui lòng tắt Fake GPS rồi bấm Định vị lại.';
+      });
+      return;
+    }
     if (_gpsLat == null || _gpsLng == null) {
       setState(() {
         _feedbackOk = false;
-        _feedback = 'Chưa có tọa độ GPS. Hãy bấm "Định vị" hoặc nhập GPS trên Emulator.';
+        _feedback = 'Chưa có tọa độ GPS. Hãy bấm "Định vị" để lấy vị trí hiện tại.';
       });
       return;
     }
@@ -268,13 +355,15 @@ class _CheckInScreenState extends State<CheckInScreen> {
         actualBranchId: _selectedBranchId!,
         gpsLat: _gpsLat!,
         gpsLng: _gpsLng!,
-        wifiSsid: _wifiCtrl.text,
+        isMockLocation: _isMockLocation,
         note: _noteCtrl.text,
         photoFile: _photoFile,
       );
       if (mounted) {
         setState(() {
           _todayRecord = rec;
+          _photoFile = null;
+          _noteCtrl.clear();
           _feedbackOk = true;
           _feedback = 'Chấm công VÀO CA thành công lúc ${rec.checkInTime} (${rec.statusCode})!';
         });
@@ -318,7 +407,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
         children: [
           // Curved Deep Green Header
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 42),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 22),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
                 colors: [brandDark, brandGreen],
@@ -438,18 +527,19 @@ class _CheckInScreenState extends State<CheckInScreen> {
             ),
           ),
 
-          // Overlapping White GPS Status Card
-          Transform.translate(
-            offset: const Offset(0, -24),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                children: [
-                  Card(
-                    elevation: 3,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
+          // White GPS Status Card (no negative Transform offset so touch hit-testing always works)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            child: Column(
+              children: [
+                Card(
+                  elevation: 3,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: InkWell(
+                    onTap: _fetchingGps ? null : () => _fetchGps(showToast: true),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       child: Row(
@@ -477,16 +567,29 @@ class _CheckInScreenState extends State<CheckInScreen> {
                                   ),
                                 ),
                                 Text(
-                                  dist != null && branch != null
-                                      ? '${withinRadius == true ? "Hợp lệ" : "Ngoài vùng"} • Cách ${dist}m (${branch.radiusMeters}m)'
-                                      : _gpsMessage,
-                                  style: const TextStyle(fontSize: 11, color: Colors.black54),
+                                  _fetchingGps
+                                      ? 'Đang lấy tọa độ GPS...'
+                                      : _isMockLocation
+                                          ? 'Phát hiện Fake GPS — không thể chấm công!'
+                                          : (dist != null && branch != null
+                                              ? '${withinRadius == true ? "Hợp lệ" : "Ngoài vùng"} • Cách ${dist}m (${branch.radiusMeters}m)'
+                                              : _gpsMessage),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: _isMockLocation ? Colors.red.shade700 : Colors.black54,
+                                    fontWeight: _isMockLocation ? FontWeight.bold : FontWeight.normal,
+                                  ),
                                 ),
+                                if (!_fetchingGps && _gpsLat != null && _gpsLng != null)
+                                  Text(
+                                    '${_gpsLat!.toStringAsFixed(5)}, ${_gpsLng!.toStringAsFixed(5)}',
+                                    style: const TextStyle(fontSize: 10, color: Colors.black38),
+                                  ),
                               ],
                             ),
                           ),
                           TextButton(
-                            onPressed: _fetchGps,
+                            onPressed: _fetchingGps ? null : () => _fetchGps(showToast: true),
                             style: TextButton.styleFrom(
                               backgroundColor: withinRadius == true
                                   ? const Color(0xFFDCFCE7)
@@ -497,18 +600,28 @@ class _CheckInScreenState extends State<CheckInScreen> {
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                               minimumSize: Size.zero,
                             ),
-                            child: Text(
-                              withinRadius == true ? 'GPS OK' : 'Định vị',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                            child: _fetchingGps
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: brandGreen,
+                                    ),
+                                  )
+                                : Text(
+                                    withinRadius == true ? 'GPS OK' : 'Định vị',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                           ),
                         ],
                       ),
                     ),
                   ),
+                ),
 
                   if (_feedback != null) ...[
                     const SizedBox(height: 8),
@@ -697,13 +810,13 @@ class _CheckInScreenState extends State<CheckInScreen> {
                         child: OutlinedButton.icon(
                           onPressed: () => setState(() => _showExtras = !_showExtras),
                           icon: const Icon(Icons.edit_note, size: 18),
-                          label: const Text('Ghi chú / Wi-Fi'),
+                          label: const Text('Ghi chú'),
                         ),
                       ),
                     ],
                   ),
 
-                  if (_photoFile != null && _todayRecord == null) ...[
+                  if (_photoFile != null && !isCompleted) ...[
                     const SizedBox(height: 10),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(14),
@@ -719,16 +832,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
                   if (_showExtras) ...[
                     const SizedBox(height: 10),
                     TextField(
-                      controller: _wifiCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Tên Wi-Fi công ty (tùy chọn)',
-                        prefixIcon: Icon(Icons.wifi),
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
                       controller: _noteCtrl,
                       decoration: const InputDecoration(
                         labelText: 'Ghi chú (VD: Giao hàng cảng Cát Lái...)',
@@ -740,7 +843,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 ],
               ),
             ),
-          ),
         ],
       ),
     );

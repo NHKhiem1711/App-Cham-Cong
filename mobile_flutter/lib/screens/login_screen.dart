@@ -27,6 +27,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _loading = false;
   bool _sendingOtp = false;
   String? _error;
+  String? _successNotice;
   String? _otpNotice;
   String _currentServer = AppConfig.defaultBaseUrl;
 
@@ -172,9 +173,10 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _successNotice = null;
     });
     try {
-      await _api.registerWithPhone(
+      final data = await _api.registerWithPhone(
         fullName: _regNameCtrl.text,
         phone: _regPhoneCtrl.text,
         otpCode: _regOtpCtrl.text,
@@ -182,6 +184,16 @@ class _LoginScreenState extends State<LoginScreen> {
         department: _regDepartment,
       );
       if (!mounted) return;
+      if (data['pendingApproval'] == true) {
+        setState(() {
+          _isRegisterMode = false;
+          _identifierCtrl.text = _regPhoneCtrl.text.trim();
+          _passCtrl.clear();
+          _successNotice = (data['message']?.toString() ??
+              'Đăng ký thành công! Tài khoản đang chờ Quản trị viên duyệt trước khi đăng nhập.');
+        });
+        return;
+      }
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const HomeShell()),
       );
@@ -268,6 +280,20 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (_successNotice != null)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 14),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.green.shade50,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Colors.green.shade200),
+                            ),
+                            child: Text(
+                              _successNotice!,
+                              style: TextStyle(color: Colors.green.shade900, fontSize: 13),
+                            ),
+                          ),
                         if (_error != null)
                           Container(
                             margin: const EdgeInsets.only(bottom: 14),

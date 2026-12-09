@@ -7,6 +7,7 @@ export interface BranchDTO {
   longitude: number;
   radiusMeters: number;
   wifiSsid: string | null;
+  allowedIps?: string | null;
   isActive: boolean;
 }
 
@@ -37,7 +38,12 @@ export interface UserDTO {
   defaultShiftId: number;
   canUseApp: boolean;
   dailyWage: number;
+  insuranceSalary?: number;
   isActive: boolean;
+  approvalStatus?: "APPROVED" | "PENDING" | "REJECTED";
+  boundDeviceId?: string | null;
+  boundDeviceName?: string | null;
+  boundAt?: string | null;
   defaultBranch?: BranchDTO;
   defaultShift?: WorkShiftDTO;
 }
@@ -47,11 +53,24 @@ export interface ProfileResponseDTO {
   monthlySummary: {
     month: string;
     workDays: number;
+    holidayWorkDays?: number;
     paidLeaveDays: number;
     unpaidLeaveDays: number;
     lateDays: number;
     totalOtHours: number;
     payableDays: number;
+    basePay?: number;
+    holidayPay?: number;
+    otPay?: number;
+    mondayBonus?: number;
+    totalAllowances?: number;
+    mondayAbsencePenalty?: number;
+    excessAbsencePenalty?: number;
+    insuranceDeduction?: number;
+    salaryAdvance?: number;
+    debtDeduction?: number;
+    totalDeductions?: number;
+    netSalary?: number;
     estimatedSalary: number;
   };
 }
@@ -63,7 +82,7 @@ export interface AttendanceRecordDTO {
   actualBranchId: number;
   checkInTime: string | null;
   checkOutTime: string | null;
-  statusCode: "X" | "X/2" | "P" | "KL" | "T";
+  statusCode: "X" | "X/2" | "P" | "KL" | "T" | "L2" | "L2/2";
   otHours: number;
   lateMinutes: number;
   source: "APP" | "ADMIN_MANUAL";
@@ -71,7 +90,12 @@ export interface AttendanceRecordDTO {
   gpsLat: number | null;
   gpsLng: number | null;
   photoUrl: string | null;
+  checkOutGpsLat?: number | null;
+  checkOutGpsLng?: number | null;
+  checkOutPhotoUrl?: string | null;
   note: string | null;
+  createdAt?: string;
+  updatedAt?: string;
   actualBranch?: BranchDTO;
   recordedBy?: {
     id: number;
@@ -96,7 +120,9 @@ export interface DailyAttendanceResponse {
 }
 
 export interface MonthlyDayCell {
-  statusCode: "X" | "X/2" | "P" | "KL" | "T";
+  statusCode: "X" | "X/2" | "P" | "KL" | "T" | "L2" | "L2/2";
+  excelSymbol?: string;
+  isMonday?: boolean;
   otHours: number;
   lateMinutes?: number;
   source: string;
@@ -108,6 +134,10 @@ export interface MonthlyDayCell {
   workedHours?: number | null;
   effectiveWorkDays?: number;
   insufficientHours?: boolean;
+  recordedById?: number;
+  recordedByName?: string | null;
+  recordedByEmpCode?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface MonthlyRowDTO {
@@ -118,6 +148,7 @@ export interface MonthlyRowDTO {
   branchId: number;
   branchName: string;
   dailyWage: number;
+  insuranceSalary?: number;
   canUseApp: boolean;
   avatarUrl?: string | null;
   shiftName?: string;
@@ -126,12 +157,36 @@ export interface MonthlyRowDTO {
   graceLateMinutes?: number;
   days: Record<string, MonthlyDayCell | null>;
   workDays: number;
+  holidayWorkDays?: number;
   paidLeaveDays: number;
   unpaidLeaveDays: number;
   lateDays: number;
   insufficientHoursDays?: number;
+  mondayWorkDays?: number;
+  mondayAbsenceDays?: number;
+  excessAbsenceDays?: number;
   totalOtHours: number;
   payableDays: number;
+  basePay?: number;
+  holidayPay?: number;
+  otPay?: number;
+  responsibilityAllowance?: number;
+  phoneAllowance?: number;
+  mondayBonus?: number;
+  truckOtAllowance?: number;
+  passTripCount?: number;
+  passTripAllowance?: number;
+  totalAllowances?: number;
+  salaryAdvance?: number;
+  mondayAbsencePenalty?: number;
+  excessAbsencePenalty?: number;
+  insuranceDeduction?: number;
+  previousDebt?: number;
+  debtDeduction?: number;
+  remainingDebt?: number;
+  totalDeductions?: number;
+  adjustmentNote?: string | null;
+  netSalary?: number;
   estimatedSalary: number;
 }
 
@@ -141,11 +196,24 @@ export interface MonthlyReportDTO {
   rows: MonthlyRowDTO[];
   totals: {
     workDays: number;
+    holidayWorkDays?: number;
     paidLeaveDays: number;
     unpaidLeaveDays: number;
     lateDays: number;
     totalOtHours: number;
     payableDays: number;
+    basePay?: number;
+    holidayPay?: number;
+    otPay?: number;
+    mondayBonus?: number;
+    totalAllowances?: number;
+    mondayAbsencePenalty?: number;
+    excessAbsencePenalty?: number;
+    insuranceDeduction?: number;
+    salaryAdvance?: number;
+    debtDeduction?: number;
+    totalDeductions?: number;
+    netSalary?: number;
     estimatedSalary: number;
   };
 }
@@ -153,7 +221,7 @@ export interface MonthlyReportDTO {
 export interface AuditLogDTO {
   id: number;
   recordId: number | null;
-  action: "CREATE" | "UPDATE" | "BULK_CREATE" | "DELETE";
+  action: "CREATE" | "UPDATE" | "BULK_CREATE" | "DELETE" | "RESTORE";
   workDate: string;
   source: string;
   branchId: number | null;
@@ -170,7 +238,24 @@ export interface AuditLogDTO {
     fullName: string;
     role: string;
   };
+  operatorName: string | null;
+  reason: string | null;
+  ipAddress: string | null;
+  userAgent: string | null;
   oldData: Record<string, unknown> | null;
   newData: Record<string, unknown> | null;
   createdAt: string;
+}
+
+export interface PayrollPeriodLockDTO {
+  id: number;
+  month: string;
+  isLocked: boolean;
+  lockedAt: string;
+  reason: string | null;
+  lockedBy: {
+    id: number;
+    empCode: string;
+    fullName: string;
+  };
 }

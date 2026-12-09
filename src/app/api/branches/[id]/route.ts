@@ -11,6 +11,7 @@ const updateBranchSchema = z.object({
   longitude: z.number().min(-180).max(180).optional(),
   radiusMeters: z.number().int().min(10).max(50000).optional(),
   wifiSsid: z.string().nullable().optional(),
+  allowedIps: z.string().max(500).nullable().optional(),
   isActive: z.boolean().optional(),
 });
 

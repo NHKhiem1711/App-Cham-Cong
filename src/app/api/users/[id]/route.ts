@@ -19,6 +19,7 @@ const updateUserSchema = z.object({
   defaultShiftId: z.number().int().positive().optional(),
   canUseApp: z.boolean().optional(),
   dailyWage: z.number().int().min(0).optional(),
+  insuranceSalary: z.number().int().min(0).optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -74,6 +75,7 @@ export async function PUT(
     }
     if (parsed.data.canUseApp !== undefined) updateData.canUseApp = parsed.data.canUseApp;
     if (parsed.data.dailyWage !== undefined) updateData.dailyWage = parsed.data.dailyWage;
+    if (parsed.data.insuranceSalary !== undefined) updateData.insuranceSalary = parsed.data.insuranceSalary;
     if (parsed.data.isActive !== undefined) updateData.isActive = parsed.data.isActive;
 
     const updated = await prisma.user.update({

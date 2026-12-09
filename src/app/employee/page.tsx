@@ -8,7 +8,6 @@ import {
   Camera,
   CheckCircle2,
   Fingerprint,
-  Wifi,
   Navigation,
   RefreshCw,
   LogOut,
@@ -57,7 +56,6 @@ export default function EmployeeCheckInPage() {
 
   const [gps, setGps] = useState<{ lat: number; lng: number } | null>(null);
   const [gpsStatus, setGpsStatus] = useState<string>("Đang định vị GPS...");
-  const [wifiSsid, setWifiSsid] = useState("");
   const [note, setNote] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -159,19 +157,8 @@ export default function EmployeeCheckInPage() {
       ? distanceMeters <= activeBranch.radiusMeters
       : null;
 
-  const wifiMatched =
-    Boolean(activeBranch?.wifiSsid) &&
-    Boolean(wifiSsid.trim()) &&
-    wifiSsid.trim() === activeBranch?.wifiSsid?.trim();
-
   const isDriver = me?.department === "Tài xế";
-  const isVerifiedLocation = Boolean(withinRadius || wifiMatched || (isDriver && photoFile));
-
-  function useBranchCoordsForDemo() {
-    if (!activeBranch) return;
-    setGps({ lat: activeBranch.latitude, lng: activeBranch.longitude });
-    setGpsStatus(`Tọa độ ${activeBranch.code}: ${activeBranch.latitude}, ${activeBranch.longitude}`);
-  }
+  const isVerifiedLocation = Boolean(withinRadius || (isDriver && photoFile));
 
   function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0] ?? null;
@@ -194,18 +181,37 @@ export default function EmployeeCheckInPage() {
     // Already completed both check-in and check-out
     if (todayRecord && todayRecord.checkOutTime) return;
 
-    // Checked in -> perform Check-out
+    // Checked in -> perform Check-out (requires GPS / office IP / driver photo)
     if (todayRecord && !todayRecord.checkOutTime) {
+      if (!gps) {
+        setFeedback({
+          type: "err",
+          text: "Chưa lấy được tọa độ GPS để chấm công ra. Hãy bấm 'Định vị' rồi thử lại.",
+        });
+        return;
+      }
       setSubmitting(true);
       setFeedback(null);
       try {
-        const res = await fetch("/api/attendance/check-out", { method: "POST" });
+        const formData = new FormData();
+        formData.append("gpsLat", String(gps.lat));
+        formData.append("gpsLng", String(gps.lng));
+        if (note.trim()) formData.append("note", note.trim());
+        if (photoFile) formData.append("photo", photoFile);
+
+        const res = await fetch("/api/attendance/check-out", {
+          method: "POST",
+          body: formData,
+        });
         const data = await res.json();
         if (!res.ok) {
           setFeedback({ type: "err", text: data.error || "Chấm công ra thất bại" });
           return;
         }
         setTodayRecord(data);
+        setPhotoFile(null);
+        setPhotoPreview(null);
+        setNote("");
         setFeedback({
           type: "ok",
           text: `Chấm công RA CA thành công lúc ${data.checkOutTime}!`,
@@ -220,10 +226,9 @@ export default function EmployeeCheckInPage() {
 
     // Not checked in yet -> perform Check-in
     if (!gps) {
-      setExtrasOpen(true);
       setFeedback({
         type: "err",
-        text: "Chưa lấy được GPS. Hãy bấm 'Định vị lại' hoặc mở mục Ghi chú / Wi-Fi bên dưới để dùng tọa độ chi nhánh khi test trên máy tính.",
+        text: "Chưa lấy được tọa độ GPS. Hãy bấm 'Định vị' và cấp quyền Vị trí để chấm công.",
       });
       return;
     }
@@ -235,7 +240,6 @@ export default function EmployeeCheckInPage() {
       formData.append("actualBranchId", String(selectedBranchId));
       formData.append("gpsLat", String(gps.lat));
       formData.append("gpsLng", String(gps.lng));
-      if (wifiSsid.trim()) formData.append("wifiSsid", wifiSsid.trim());
       if (note.trim()) formData.append("note", note.trim());
       if (photoFile) formData.append("photo", photoFile);
 
@@ -249,6 +253,9 @@ export default function EmployeeCheckInPage() {
         return;
       }
       setTodayRecord(data);
+      setPhotoFile(null);
+      setPhotoPreview(null);
+      setNote("");
       setFeedback({
         type: "ok",
         text: `Chấm công VÀO CA thành công lúc ${data.checkInTime} (${data.statusCode})!`,
@@ -348,7 +355,7 @@ export default function EmployeeCheckInPage() {
         <div className="-mt-9 flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-3.5 py-3 shadow-md">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-brand-800">
-              {wifiMatched ? <Wifi className="h-5 w-5" /> : <Navigation className="h-5 w-5" />}
+              <Navigation className="h-5 w-5" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
@@ -358,9 +365,7 @@ export default function EmployeeCheckInPage() {
                   }`}
                 />
                 <span className="truncate">
-                  {wifiMatched
-                    ? `Wi-Fi: ${activeBranch?.wifiSsid}`
-                    : activeBranch?.wifiSsid
+                  {activeBranch?.wifiSsid
                     ? `GPS · ${activeBranch.wifiSsid}`
                     : "Xác thực vị trí GPS"}
                 </span>
@@ -384,9 +389,7 @@ export default function EmployeeCheckInPage() {
                 : "bg-amber-100 text-amber-800"
             }`}
           >
-            {wifiMatched
-              ? "Wi-Fi OK"
-              : withinRadius
+            {withinRadius
               ? "GPS OK"
               : isDriver && photoFile
               ? "Có ảnh"
@@ -586,12 +589,12 @@ export default function EmployeeCheckInPage() {
           </Link>
         </div>
 
-        {/* Collapsible Extras Panel (Note, Wi-Fi SSID, Desktop Demo GPS) */}
+        {/* Collapsible Extras Panel (Note only — Wi-Fi IP verified server-side) */}
         {extrasOpen && (
           <div className="mt-3 space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-700">
-                Ghi chú, Wi-Fi &amp; GPS hỗ trợ
+                Ghi chú chấm công
               </span>
               <button
                 type="button"
@@ -608,20 +611,9 @@ export default function EmployeeCheckInPage() {
               placeholder="Ghi chú chấm công (VD: Giao hàng cảng Cát Lái...)"
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-brand-700 focus:outline-none"
             />
-            <input
-              type="text"
-              value={wifiSsid}
-              onChange={(e) => setWifiSsid(e.target.value)}
-              placeholder="Tên Wi-Fi công ty (VD: NongThinh-VP)"
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-brand-700 focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={useBranchCoordsForDemo}
-              className="text-xs font-semibold text-brand-700 underline"
-            >
-              Dùng tọa độ chi nhánh hiện tại (khi test trên máy tính không có GPS)
-            </button>
+            <p className="text-[11px] text-slate-400">
+              Vị trí được xác thực tự động qua GPS thật hoặc IP mạng văn phòng tại máy chủ.
+            </p>
           </div>
         )}
       </div>

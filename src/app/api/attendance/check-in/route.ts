@@ -1,38 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import fs from "fs/promises";
-import path from "path";
-import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { isWithinBranchRadius } from "@/lib/geo-service";
 import { evaluateCheckInLateness, getVietnamDateParts } from "@/lib/time-utils";
+import { extractClientIp, extractDeviceSummary } from "@/lib/request-meta";
+import { checkPeriodLockedResponse, isIpAllowedForBranch } from "@/lib/payroll-lock";
+import { saveAttendancePhoto } from "@/lib/photo-storage";
 
 const checkInSchema = z.object({
   actualBranchId: z.coerce.number().int().positive("Vui lòng chọn chi nhánh"),
   gpsLat: z.coerce.number().min(-90).max(90),
   gpsLng: z.coerce.number().min(-180).max(180),
-  wifiSsid: z.string().nullable().optional(),
+  isMockLocation: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => v === true || v === "true" || v === "1"),
   note: z.string().max(500).nullable().optional(),
 });
-
-async function saveUploadedPhoto(file: File): Promise<string> {
-  const uploadDir = path.resolve(
-    process.cwd(),
-    process.env.UPLOAD_DIR || "./public/uploads"
-  );
-  await fs.mkdir(uploadDir, { recursive: true });
-
-  const ext = path.extname(file.name || ".jpg") || ".jpg";
-  const safeExt = ext.replace(/[^a-zA-Z0-9.]/g, "").slice(0, 10) || ".jpg";
-  const filename = `checkin-${Date.now()}-${crypto.randomBytes(4).toString("hex")}${safeExt}`;
-  const fullPath = path.join(uploadDir, filename);
-
-  const buffer = Buffer.from(await file.arrayBuffer());
-  await fs.writeFile(fullPath, buffer);
-
-  return `/uploads/${filename}`;
-}
 
 export async function POST(req: NextRequest) {
   const auth = await requireAuth(req);
@@ -57,7 +42,7 @@ export async function POST(req: NextRequest) {
         actualBranchId: formData.get("actualBranchId"),
         gpsLat: formData.get("gpsLat"),
         gpsLng: formData.get("gpsLng"),
-        wifiSsid: formData.get("wifiSsid") ? String(formData.get("wifiSsid")) : undefined,
+        isMockLocation: formData.get("isMockLocation") ?? false,
         note: formData.get("note") ? String(formData.get("note")) : undefined,
       };
       const maybeFile = formData.get("photo");
@@ -76,6 +61,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Anti-spoofing: reject Fake GPS / Mock location
+    if (parsed.data.isMockLocation) {
+      return NextResponse.json(
+        {
+          error:
+            "Phát hiện thiết bị đang bật giả lập vị trí (Fake GPS). Vui lòng tắt ứng dụng giả lập vị trí để chấm công hợp lệ.",
+          mockLocationDetected: true,
+        },
+        { status: 403 }
+      );
+    }
+
+    const { workDate, timeHHMM } = getVietnamDateParts();
+    const lockErr = await checkPeriodLockedResponse(workDate);
+    if (lockErr) return lockErr;
+
     const branch = await prisma.branch.findUnique({
       where: { id: parsed.data.actualBranchId },
     });
@@ -85,8 +86,6 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-
-    const { workDate, timeHHMM } = getVietnamDateParts();
 
     const existing = await prisma.attendanceRecord.findUnique({
       where: { userId_workDate: { userId: user.id, workDate } },
@@ -106,24 +105,25 @@ export async function POST(req: NextRequest) {
       branch.radiusMeters
     );
 
-    const wifiMatched =
-      Boolean(branch.wifiSsid) &&
-      Boolean(parsed.data.wifiSsid) &&
-      parsed.data.wifiSsid?.trim() === branch.wifiSsid?.trim();
-
+    // Server-side network IP verification (cannot be spoofed by typing SSID text)
+    const clientIp = extractClientIp(req);
+    const officeIpMatched = isIpAllowedForBranch(clientIp, branch.allowedIps);
     const isDriverWithPhoto = user.department === "Tài xế" && photoFile !== null;
 
-    if (!geoCheck.allowed && !wifiMatched && !isDriverWithPhoto) {
+    if (!geoCheck.allowed && !officeIpMatched && !isDriverWithPhoto) {
       const hint =
         user.department === "Tài xế"
           ? "Tài xế chấm công ngoài phạm vi chi nhánh bắt buộc phải chụp ảnh thực tế đính kèm."
-          : `Vị trí hiện tại cách ${branch.name} ${geoCheck.distanceMeters}m (vượt bán kính cho phép ${branch.radiusMeters}m).`;
-      return NextResponse.json({ error: hint, distanceMeters: geoCheck.distanceMeters }, { status: 400 });
+          : `Vị trí hiện tại cách ${branch.name} ${geoCheck.distanceMeters}m (vượt bán kính cho phép ${branch.radiusMeters}m) và không thuộc mạng IP văn phòng.`;
+      return NextResponse.json(
+        { error: hint, distanceMeters: geoCheck.distanceMeters },
+        { status: 400 }
+      );
     }
 
     let photoUrl: string | null = null;
     if (photoFile) {
-      photoUrl = await saveUploadedPhoto(photoFile);
+      photoUrl = await saveAttendancePhoto(photoFile, "checkin");
     }
 
     const shift =
@@ -135,6 +135,12 @@ export async function POST(req: NextRequest) {
       shift.startTime,
       shift.graceLateMinutes
     );
+
+    const verifyMethodNote = officeIpMatched && !geoCheck.allowed
+      ? `Xác thực IP văn phòng (${clientIp})`
+      : isDriverWithPhoto && !geoCheck.allowed
+        ? "Tài xế chấm ngoài vùng kèm ảnh thực tế"
+        : "Xác thực GPS hợp lệ";
 
     const record = await prisma.$transaction(async (tx) => {
       const created = await tx.attendanceRecord.create({
@@ -166,6 +172,12 @@ export async function POST(req: NextRequest) {
           oldData: null,
           newData: JSON.stringify(created),
           actorId: user.id,
+          operatorName: user.fullName,
+          reason: parsed.data.note?.trim()
+            ? `${verifyMethodNote} · ${parsed.data.note.trim()}`
+            : verifyMethodNote,
+          ipAddress: clientIp,
+          userAgent: extractDeviceSummary(req),
         },
       });
 

@@ -102,13 +102,24 @@ describe("Phase 5: Mobile Bearer Token Auth (Flutter) alongside Web HttpOnly Coo
     expect(inData.source).toBe("APP");
     expect(inData.photoUrl).toContain("/uploads/");
 
-    // Check out & fetch monthly history via Bearer
+    // Check out & fetch monthly history via Bearer (driver outside radius with photo)
     vi.setSystemTime(new Date("2026-06-15T10:00:00.000Z"));
+    const outForm = new FormData();
+    outForm.append("gpsLat", "10.7500");
+    outForm.append("gpsLng", "106.7000");
+    outForm.append(
+      "photo",
+      new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], "flutter-out.jpg", {
+        type: "image/jpeg",
+      })
+    );
     const outRes = await checkOutPost(
-      bearerRequest("/api/attendance/check-out", token, { method: "POST" })
+      bearerRequest("/api/attendance/check-out", token, { method: "POST", formData: outForm })
     );
     expect(outRes.status).toBe(200);
-    expect((await outRes.json()).checkOutTime).toBe("17:00");
+    const outData = await outRes.json();
+    expect(outData.checkOutTime).toBe("17:00");
+    expect(outData.checkOutPhotoUrl).toContain("/uploads/");
 
     const histRes = await myAttendanceGet(
       bearerRequest("/api/attendance/me?month=2026-06", token)

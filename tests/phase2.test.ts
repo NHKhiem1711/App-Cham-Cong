@@ -82,18 +82,33 @@ describe("Phase 2: Geo Service, Employee Check-in/out, Admin Manual & Audit Logs
       );
       expect(dupRes.status).toBe(409);
 
-      // Advance time to 17:10 GMT+7 and check out
+      // Advance time to 17:10 GMT+7 and check out with valid GPS within branch radius
       vi.setSystemTime(new Date("2026-05-15T10:10:00.000Z"));
       const outRes = await checkOutPost(
-        makeRequest("/api/attendance/check-out", { method: "POST", cookie: vpCookie })
+        makeRequest("/api/attendance/check-out", {
+          method: "POST",
+          cookie: vpCookie,
+          body: {
+            gpsLat: branchVP.latitude,
+            gpsLng: branchVP.longitude,
+          },
+        })
       );
       expect(outRes.status).toBe(200);
       const checkedOut = await outRes.json();
       expect(checkedOut.checkOutTime).toBe("17:10");
+      expect(checkedOut.checkOutGpsLat).toBe(branchVP.latitude);
 
       // Second check-out must fail
       const outDup = await checkOutPost(
-        makeRequest("/api/attendance/check-out", { method: "POST", cookie: vpCookie })
+        makeRequest("/api/attendance/check-out", {
+          method: "POST",
+          cookie: vpCookie,
+          body: {
+            gpsLat: branchVP.latitude,
+            gpsLng: branchVP.longitude,
+          },
+        })
       );
       expect(outDup.status).toBe(400);
 
@@ -293,7 +308,7 @@ describe("Phase 2: Geo Service, Employee Check-in/out, Admin Manual & Audit Logs
           cookie: adminCookie,
           body: {
             userId: worker.id,
-            workDate: "2026-05-16",
+            workDate: "2026-05-14",
             statusCode: "X",
             checkInTime: "07:00",
             checkOutTime: "18:00",
@@ -315,7 +330,7 @@ describe("Phase 2: Geo Service, Employee Check-in/out, Admin Manual & Audit Logs
           cookie: adminCookie,
           body: {
             userId: worker.id,
-            workDate: "2026-05-16",
+            workDate: "2026-05-14",
             statusCode: "X/2",
             checkInTime: "07:00",
             checkOutTime: "11:30",
@@ -329,7 +344,7 @@ describe("Phase 2: Geo Service, Employee Check-in/out, Admin Manual & Audit Logs
 
       // Delete via single DELETE
       const delRes = await singleDelete(
-        makeRequest(`/api/attendance/admin/single?userId=${worker.id}&workDate=2026-05-16`, {
+        makeRequest(`/api/attendance/admin/single?userId=${worker.id}&workDate=2026-05-14`, {
           method: "DELETE",
           cookie: adminCookie,
         })

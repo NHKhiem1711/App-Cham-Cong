@@ -25,14 +25,19 @@ export async function GET(req: NextRequest) {
   const user = auth.user;
 
   const { month } = getVietnamDateParts();
-  const records = await prisma.attendanceRecord.findMany({
-    where: {
-      userId: user.id,
-      workDate: { startsWith: `${month}-` },
-    },
-    include: { actualBranch: true },
-    orderBy: { workDate: "asc" },
-  });
+  const [records, adjustment] = await Promise.all([
+    prisma.attendanceRecord.findMany({
+      where: {
+        userId: user.id,
+        workDate: { startsWith: `${month}-` },
+      },
+      include: { actualBranch: true },
+      orderBy: { workDate: "asc" },
+    }),
+    prisma.monthlyPayrollAdjustment.findUnique({
+      where: { userId_month: { userId: user.id, month } },
+    }),
+  ]);
 
   const summary = calculateEmployeeMonthlySummary(
     {
@@ -43,6 +48,7 @@ export async function GET(req: NextRequest) {
       branchId: user.defaultBranchId,
       branchName: user.defaultBranch?.name ?? "",
       dailyWage: user.dailyWage,
+      insuranceSalary: user.insuranceSalary,
       canUseApp: user.canUseApp,
     },
     records.map((r) => ({
@@ -56,7 +62,8 @@ export async function GET(req: NextRequest) {
       checkOutTime: r.checkOutTime,
       note: r.note,
     })),
-    month
+    month,
+    adjustment
   );
 
   return NextResponse.json(
@@ -65,11 +72,24 @@ export async function GET(req: NextRequest) {
       monthlySummary: {
         month,
         workDays: summary.workDays,
+        holidayWorkDays: summary.holidayWorkDays,
         paidLeaveDays: summary.paidLeaveDays,
         unpaidLeaveDays: summary.unpaidLeaveDays,
         lateDays: summary.lateDays,
         totalOtHours: summary.totalOtHours,
         payableDays: summary.payableDays,
+        basePay: summary.basePay,
+        holidayPay: summary.holidayPay,
+        otPay: summary.otPay,
+        mondayBonus: summary.mondayBonus,
+        totalAllowances: summary.totalAllowances,
+        mondayAbsencePenalty: summary.mondayAbsencePenalty,
+        excessAbsencePenalty: summary.excessAbsencePenalty,
+        insuranceDeduction: summary.insuranceDeduction,
+        salaryAdvance: summary.salaryAdvance,
+        debtDeduction: summary.debtDeduction,
+        totalDeductions: summary.totalDeductions,
+        netSalary: summary.netSalary,
         estimatedSalary: summary.estimatedSalary,
       },
     },
